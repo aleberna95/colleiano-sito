@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronRight, Globe, HandCoins, KeyRound, Layers, Settings, ShieldCheck, Users } from "lucide-react";
+import { Bot, ChevronRight, Globe, HandCoins, KeyRound, Layers, Settings, ShieldCheck, Users } from "lucide-react";
 import { TitoloPagina } from "@/components/comuni";
+import { useUtente } from "@/lib/auth-context";
 import { useFesta } from "@/lib/festa-context";
 import { puoModificarePaginaFesta, puoModificareSito } from "@/lib/permissions";
 
 export default function AltroPage() {
   const { festa, io } = useFesta();
+  const { profilo } = useUtente();
   const base = `/gestione/f/${festa.slug}`;
   const voci = [
     { href: `${base}/rimborsi`, label: "Rimborsi", icona: HandCoins },
@@ -15,6 +17,7 @@ export default function AltroPage() {
     { href: `${base}/persone`, label: "Persone", icona: Users },
     { href: `${base}/impostazioni`, label: "Impostazioni della festa", icona: Settings },
     ...(puoModificarePaginaFesta(io, festa) || puoModificareSito(io) ? [{ href: `${base}/sito`, label: "Sito", icona: Globe }] : []),
+    ...(profilo?.accessoClaude ? [{ href: `${base}/claude`, label: "Collegamenti a Claude", icona: Bot }] : []),
     { href: "/gestione/cambia-password", label: "Cambia la mia password", icona: KeyRound },
     ...(io.superadmin ? [{ href: "/gestione/admin", label: "Account e feste", icona: ShieldCheck }] : []),
   ];

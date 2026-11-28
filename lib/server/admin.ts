@@ -22,9 +22,9 @@ function app(): App {
 }
 
 /** ID token del client → uid (con controllo di revoca). Lancia se non è valido. */
-export async function verificaIdToken(idToken: string): Promise<{ uid: string }> {
+export async function verificaIdToken(idToken: string): Promise<{ uid: string; proprietario: boolean }> {
   const t = await getAuth(app()).verifyIdToken(idToken, true);
-  return { uid: t.uid };
+  return { uid: t.uid, proprietario: t.superadmin === true && t.proprietario === true };
 }
 
 export type StatoAccesso = { attivo: boolean; accessoClaude: boolean; nomeVisualizzato: string };

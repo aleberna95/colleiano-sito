@@ -18,6 +18,9 @@ const CACHE = {
 
 const stessoSito = (url: URL) => url.origin === self.location.origin;
 const delGestionale = (url: URL) => url.pathname === "/gestione" || url.pathname.startsWith("/gestione/");
+/** Collegamento di Claude (OAuth, MCP, API): mai in cache, da nessuna strategia e nemmeno dal salvataggio per l'offline. */
+const PERCORSI_ESCLUSI = ["/oauth", "/api", "/mcp", "/.well-known"];
+const escluso = (url: URL) => PERCORSI_ESCLUSI.some((p) => url.pathname === p || url.pathname.startsWith(`${p}/`));
 /** Foto e disegno della mappa: indirizzi di Firebase Storage, che non cambiano mai (nome con data). */
 const daStorage = (url: URL) => url.hostname === "firebasestorage.googleapis.com";
 
@@ -36,7 +39,7 @@ const serwist = new Serwist({
   runtimeCaching: [
     {
       // Pagine e dati delle navigazioni del gestionale: rete se c'è, altrimenti l'ultima copia.
-      matcher: ({ request, url }) => stessoSito(url) && delGestionale(url) && (request.mode === "navigate" || request.headers.get("RSC") === "1"),
+      matcher: ({ request, url }) => stessoSito(url) && !escluso(url) && delGestionale(url) && (request.mode === "navigate" || request.headers.get("RSC") === "1"),
       handler: new NetworkFirst({
         cacheName: CACHE.gestione,
         networkTimeoutSeconds: 5,
@@ -46,7 +49,7 @@ const serwist = new Serwist({
     {
       // Pagine del sito: sempre la più fresca se c'è rete (gli avvisi), altrimenti la copia salvata.
       // Le navigazioni interne (RSC) non si salvano: offline falliscono e Next ricarica la pagina, che arriva da qui.
-      matcher: ({ request, url }) => stessoSito(url) && !delGestionale(url) && request.mode === "navigate",
+      matcher: ({ request, url }) => stessoSito(url) && !escluso(url) && !delGestionale(url) && request.mode === "navigate",
       handler: new NetworkFirst({
         cacheName: CACHE.sito,
         networkTimeoutSeconds: 4,
@@ -56,7 +59,7 @@ const serwist = new Serwist({
     },
     {
       // JavaScript, CSS e font di Next: hanno l'impronta nel nome, non cambiano mai.
-      matcher: ({ url }) => stessoSito(url) && url.pathname.startsWith("/_next/static/"),
+      matcher: ({ url }) => stessoSito(url) && !escluso(url) && url.pathname.startsWith("/_next/static/"),
       handler: new CacheFirst({
         cacheName: CACHE.statiche,
         plugins: [new ExpirationPlugin({ maxEntries: 300, maxAgeSeconds: 60 * 24 * 3600 })],
@@ -70,7 +73,7 @@ const serwist = new Serwist({
       }),
     },
     {
-      matcher: ({ request, url }) => stessoSito(url) && ["image", "font", "style", "manifest"].includes(request.destination),
+      matcher: ({ request, url }) => stessoSito(url) && !escluso(url) && ["image", "font", "style", "manifest"].includes(request.destination),
       handler: new StaleWhileRevalidate({ cacheName: CACHE.risorse, matchOptions: { ignoreVary: true } }),
     },
   ],
@@ -121,7 +124,9 @@ async function salvaSito({ pagine, immagini }: RichiestaSalva): Promise<boolean>
   const daSalvare = new Set<string>();
   await Promise.all(
     pagine.map(async (pagina) => {
-      const url = new URL(pagina, self.location.origin).href;
+      const indirizzo = new URL(pagina, self.location.origin);
+      if (escluso(indirizzo)) return;
+      const url = indirizzo.href;
       try {
         const r = await fetch(url, { credentials: "same-origin" });
         if (!r.ok) throw new Error(String(r.status));
@@ -136,6 +141,7 @@ async function salvaSito({ pagine, immagini }: RichiestaSalva): Promise<boolean>
     ...[...daSalvare].map((r) => salvaSeManca(r.startsWith("/_next/static/") ? statiche : risorse, new URL(r, self.location.origin).href)),
     ...immagini.map((u) => {
       const url = new URL(u, self.location.origin);
+      if (escluso(url)) return Promise.resolve();
       return daStorage(url) ? immagine(foto, url.href) : salvaSeManca(risorse, url.href);
     }),
   ]);
