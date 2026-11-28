@@ -22,8 +22,8 @@ import {
 import { useFesta } from "@/lib/festa-context";
 import { formatQuando } from "@/lib/format";
 import { puoCommentare, puoModificareCommento } from "@/lib/permissions";
-import { commentoFormSchema, linkFormSchema, type Allegato, type Storico } from "@/lib/schemas";
-import { NOMI_STATO, type TaskConId } from "@/lib/tasks";
+import { commentoFormSchema, linkFormSchema, type Allegato } from "@/lib/schemas";
+import { descriviStoricoTask, type TaskConId } from "@/lib/tasks";
 
 export function Sezione({ titolo, icona, children }: { titolo: string; icona: ReactNode; children: ReactNode }) {
   return (
@@ -335,44 +335,6 @@ export function Commenti({ task }: { task: TaskConId }) {
   );
 }
 
-const NOMI_CAMPO: Record<string, string> = {
-  titolo: "titolo",
-  descrizione: "dettagli",
-  scadenza: "scadenza",
-  priorita: "urgenza",
-  checklist: "checklist",
-  link: "link",
-  motivoBlocco: "motivo del blocco",
-  motivoRifiuto: "motivo del rifiuto",
-  eliminato: "eliminazione",
-};
-
-export function descriviStorico(
-  voce: Pick<Storico, "azione" | "diff">,
-  nomeDi: (uid: string | null | undefined) => string,
-  nomeCommissione: (id: string) => string,
-): string {
-  const d = (voce.diff ?? {}) as Record<string, { prima?: unknown; dopo?: unknown }>;
-  switch (voce.azione) {
-    case "creato":
-      return "ha creato il task";
-    case "richiesta":
-      return "ha inviato la richiesta";
-    case "stato": {
-      const { prima, dopo } = d.stato as { prima: keyof typeof NOMI_STATO; dopo: keyof typeof NOMI_STATO };
-      if (prima === "richiesta" && dopo === "da_fare") return "ha accettato la richiesta";
-      if (prima === "richiesta" && dopo === "annullato") return d.motivoRifiuto ? "ha rifiutato la richiesta" : "ha ritirato la richiesta";
-      return `ha cambiato lo stato: ${NOMI_STATO[prima] ?? prima} → ${NOMI_STATO[dopo] ?? dopo}`;
-    }
-    case "assegnato":
-      return d.responsabileUid?.dopo ? `ha assegnato il task a ${nomeDi(String(d.responsabileUid.dopo))}` : "ha lasciato il task da assegnare";
-    case "spostato":
-      return `ha spostato il task in ${nomeCommissione(String(d.commissioneId?.dopo))}`;
-    default:
-      return `ha modificato: ${Object.keys(d).map((k) => NOMI_CAMPO[k] ?? k).join(", ")}`;
-  }
-}
-
 export function StoricoTask({ task }: { task: TaskConId }) {
   const { festaId, nomeDi, commissioni } = useFesta();
   const storico = useStoricoTask(festaId, task.id);
@@ -388,7 +350,7 @@ export function StoricoTask({ task }: { task: TaskConId }) {
           {storico.dati.map((v) => (
             <li key={v.id}>
               <span className="text-muted-foreground">{v.at ? formatQuando(v.at) : "adesso"} · </span>
-              <strong>{nomeDi(v.attoreUid)}</strong> {descriviStorico(v, nomeDi, nomeCommissione)}
+              <strong>{nomeDi(v.attoreUid)}</strong> {descriviStoricoTask(v, nomeDi, nomeCommissione)}
             </li>
           ))}
         </ol>

@@ -1,7 +1,12 @@
 import { z } from "zod";
-import { dataPerInput } from "@/lib/format";
-import { leggiFesteDiUtente, leggiMembri } from "@/lib/letture";
+import { dataPerInput, giorniAlla } from "@/lib/format";
+import { leggiFesteDiUtente, leggiMembri, leggiMovimenti, leggiTasks } from "@/lib/letture";
+import { riepilogo } from "@/lib/spese";
+import { aperto, scaduto } from "@/lib/tasks";
 import { defineTool } from "./define";
+import { risolviFesta } from "./contesto";
+
+const festaParam = z.string().optional().describe("Festival slug or id. Optional when the user has a single active festival.");
 
 export const listFeste = defineTool({
   name: "list_feste",
@@ -27,4 +32,77 @@ export const listFeste = defineTool({
   },
 });
 
-export const feste = [listFeste];
+export const getFestaOverview = defineTool({
+  name: "get_festa_overview",
+  description:
+    "Overview of a festival: date and days to go; for each committee the open, overdue, blocked, unassigned tasks and pending requests; " +
+    "expenses waiting for approval; budget, approved spending, income and balance.",
+  schema: z.object({ festa: festaParam }),
+  async run({ festa }, { sessione }) {
+    const c = await risolviFesta(sessione, festa);
+    const [tasks, movimenti] = await Promise.all([leggiTasks(sessione.db, c.festa.id), leggiMovimenti(sessione.db, c.festa.id)]);
+    const r = riepilogo(movimenti, c.festa.budgetTotaleCents, c.commissioni);
+    return {
+      festa: { id: c.festa.id, slug: c.festa.slug, nome: c.festa.nome, stato: c.festa.stato, luogo: c.festa.luogo ?? null },
+      data: c.festa.dataFesta ? dataPerInput(c.festa.dataFesta) : null,
+      giorniMancanti: c.festa.dataFesta ? giorniAlla(c.festa.dataFesta) : null,
+      commissioni: c.commissioni.map((k) => {
+        const sue = tasks.filter((t) => t.commissioneId === k.id);
+        return {
+          id: k.id,
+          nome: k.nome,
+          taskAperti: sue.filter(aperto).length,
+          taskScaduti: sue.filter(scaduto).length,
+          taskBloccati: sue.filter((t) => t.stato === "bloccato").length,
+          taskDaAssegnare: sue.filter((t) => t.stato === "da_fare" && t.responsabileUid === null).length,
+          richiesteInAttesa: sue.filter((t) => t.stato === "richiesta").length,
+        };
+      }),
+      speseInAttesa: {
+        quante: movimenti.filter((m) => m.tipo === "spesa" && m.stato === "in_attesa").length,
+        totaleCents: r.inAttesaCents,
+      },
+      cassa: { budgetCents: r.budgetCents ?? null, approvatoCents: r.approvatoCents, entrateCents: r.entrateCents, saldoCents: r.saldoCents },
+    };
+  },
+});
+
+export const listCommissioni = defineTool({
+  name: "list_commissioni",
+  description: "List the committees (commissioni) of a festival with description, referenti and componenti (names) and the user's own role in each.",
+  schema: z.object({ festa: festaParam }),
+  async run({ festa }, { sessione }) {
+    const c = await risolviFesta(sessione, festa);
+    const mio = c.io.membro?.attivo ? c.io.membro : undefined;
+    return c.commissioni.map((k) => ({
+      id: k.id,
+      nome: k.nome,
+      descrizione: k.descrizione ?? null,
+      generale: k.generale,
+      referenti: k.referentiUids.map((u) => c.nomeDi(u)),
+      componenti: k.componentiUids.map((u) => c.nomeDi(u)),
+      ilMioRuolo: mio?.commissioni[k.id] ?? null,
+    }));
+  },
+});
+
+export const listPersone = defineTool({
+  name: "list_persone",
+  description:
+    "List the active people of a festival: uid, name, role in the festival and committees with role. " +
+    "Phone numbers and emails are never returned.",
+  schema: z.object({ festa: festaParam }),
+  async run({ festa }, { sessione }) {
+    const c = await risolviFesta(sessione, festa);
+    return c.membri
+      .filter((m) => m.attivo)
+      .map((m) => ({
+        uid: m.uid,
+        nome: m.nomeVisualizzato,
+        ruoloFesta: m.ruoloFesta,
+        commissioni: Object.entries(m.commissioni).map(([id, ruolo]) => ({ commissione: c.nomeCommissione(id), ruolo })),
+      }));
+  },
+});
+
+export const feste = [listFeste, getFestaOverview, listCommissioni, listPersone];

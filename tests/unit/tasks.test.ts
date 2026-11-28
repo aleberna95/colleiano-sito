@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Timestamp } from "firebase/firestore";
 import { vocePerTask } from "@/lib/schemas";
-import { descriviStorico } from "@/components/task-sezioni";
-import { destinatariRichiesta, filtraTask, modificheAzione, ordinaPerScadenza, testoScadenza, type TaskConId } from "@/lib/tasks";
+import { descriviStoricoTask, destinatariRichiesta, filtraTask, modificheAzione, ordinaPerScadenza, testoScadenza, type TaskConId } from "@/lib/tasks";
 import { linkWhatsApp, testi } from "@/lib/whatsapp";
 import type { Membro, StatoTask } from "@/lib/schemas";
 
@@ -45,14 +44,14 @@ describe("storico dei task", () => {
   it("descrive lo storico in parole semplici", () => {
     const nome = (uid: string | null | undefined) => (uid === "b" ? "Bruno" : "?");
     const comm = () => "Cucina";
-    expect(descriviStorico({ azione: "stato", diff: { stato: { prima: "richiesta", dopo: "da_fare" } } }, nome, comm)).toBe("ha accettato la richiesta");
-    expect(descriviStorico({ azione: "stato", diff: { stato: { prima: "da_fare", dopo: "fatto" } } }, nome, comm)).toBe(
+    expect(descriviStoricoTask({ azione: "stato", diff: { stato: { prima: "richiesta", dopo: "da_fare" } } }, nome, comm)).toBe("ha accettato la richiesta");
+    expect(descriviStoricoTask({ azione: "stato", diff: { stato: { prima: "da_fare", dopo: "fatto" } } }, nome, comm)).toBe(
       "ha cambiato lo stato: Da fare → Fatto",
     );
-    expect(descriviStorico({ azione: "assegnato", diff: { responsabileUid: { prima: null, dopo: "b" } } }, nome, comm)).toBe(
+    expect(descriviStoricoTask({ azione: "assegnato", diff: { responsabileUid: { prima: null, dopo: "b" } } }, nome, comm)).toBe(
       "ha assegnato il task a Bruno",
     );
-    expect(descriviStorico({ azione: "spostato", diff: { commissioneId: { dopo: "c2" } } }, nome, comm)).toBe("ha spostato il task in Cucina");
+    expect(descriviStoricoTask({ azione: "spostato", diff: { commissioneId: { dopo: "c2" } } }, nome, comm)).toBe("ha spostato il task in Cucina");
   });
 });
 

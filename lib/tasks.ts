@@ -1,4 +1,4 @@
-import { STATI_APERTI, type Membro, type StatoTask, type Task } from "./schemas";
+import { STATI_APERTI, type Membro, type StatoTask, type Storico, type Task } from "./schemas";
 import { giorniAlla } from "./format";
 import type { Modifiche } from "./scritture/tasks";
 
@@ -137,5 +137,45 @@ export function modificheAzione(task: Pick<Task, "stato">, azione: AzioneTask): 
       if (!motivo) throw new Error("Per rifiutare una richiesta serve il motivo.");
       return { stato: "annullato", motivoRifiuto: motivo };
     }
+  }
+}
+
+// ---- Storico in parole (lo usano la pagina del task e il server MCP) ----
+
+const NOMI_CAMPO_TASK: Record<string, string> = {
+  titolo: "titolo",
+  descrizione: "dettagli",
+  scadenza: "scadenza",
+  priorita: "urgenza",
+  checklist: "checklist",
+  link: "link",
+  motivoBlocco: "motivo del blocco",
+  motivoRifiuto: "motivo del rifiuto",
+  eliminato: "eliminazione",
+};
+
+export function descriviStoricoTask(
+  voce: Pick<Storico, "azione" | "diff">,
+  nomeDi: (uid: string | null | undefined) => string,
+  nomeCommissione: (id: string) => string,
+): string {
+  const d = (voce.diff ?? {}) as Record<string, { prima?: unknown; dopo?: unknown }>;
+  switch (voce.azione) {
+    case "creato":
+      return "ha creato il task";
+    case "richiesta":
+      return "ha inviato la richiesta";
+    case "stato": {
+      const { prima, dopo } = d.stato as { prima: keyof typeof NOMI_STATO; dopo: keyof typeof NOMI_STATO };
+      if (prima === "richiesta" && dopo === "da_fare") return "ha accettato la richiesta";
+      if (prima === "richiesta" && dopo === "annullato") return d.motivoRifiuto ? "ha rifiutato la richiesta" : "ha ritirato la richiesta";
+      return `ha cambiato lo stato: ${NOMI_STATO[prima] ?? prima} → ${NOMI_STATO[dopo] ?? dopo}`;
+    }
+    case "assegnato":
+      return d.responsabileUid?.dopo ? `ha assegnato il task a ${nomeDi(String(d.responsabileUid.dopo))}` : "ha lasciato il task da assegnare";
+    case "spostato":
+      return `ha spostato il task in ${nomeCommissione(String(d.commissioneId?.dopo))}`;
+    default:
+      return `ha modificato: ${Object.keys(d).map((k) => NOMI_CAMPO_TASK[k] ?? k).join(", ")}`;
   }
 }
