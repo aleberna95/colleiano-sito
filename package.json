@@ -19,7 +19,8 @@
     "accesso-claude": "tsx scripts/accesso-claude.ts",
     "test:e2e": "pnpm --dir functions build && pnpm build:sw && cross-env NEXT_PUBLIC_USE_EMULATORS=true next build && cross-env FUNCTIONS_DISCOVERY_TIMEOUT=60 firebase emulators:exec --only auth,firestore,functions --project demo-colleiano \"playwright test\"",
     "test:mcp": "pnpm --dir functions build && cross-env FUNCTIONS_DISCOVERY_TIMEOUT=60 firebase emulators:exec --only auth,firestore,functions --project demo-colleiano \"vitest run --project mcp\"",
-    "test:functions": "pnpm --dir functions build && cross-env FUNCTIONS_DISCOVERY_TIMEOUT=60 firebase emulators:exec --only auth,firestore,functions --project demo-colleiano \"vitest run --project functions\""
+    "test:functions": "pnpm --dir functions build && cross-env FUNCTIONS_DISCOVERY_TIMEOUT=60 firebase emulators:exec --only auth,firestore,functions --project demo-colleiano \"vitest run --project functions\"",
+    "attiva-mcp": "tsx scripts/attiva-mcp.ts"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",
