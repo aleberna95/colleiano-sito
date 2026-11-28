@@ -26,6 +26,9 @@ importers:
       firebase:
         specifier: ^13.0.0
         version: 13.0.0
+      firebase-admin:
+        specifier: ^14.5.0
+        version: 14.5.0(@firebase/app-compat@0.5.19)(@firebase/app@0.16.3)
       leaflet:
         specifier: 1.9.4
         version: 1.9.4
@@ -99,9 +102,6 @@ importers:
       eslint-config-next:
         specifier: 16.4.2
         version: 16.4.2(@typescript-eslint/parser@8.72.0(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3))(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
-      firebase-admin:
-        specifier: ^14.5.0
-        version: 14.5.0(@firebase/app-compat@0.5.19)(@firebase/app@0.16.3)
       firebase-tools:
         specifier: ^15.34.0
         version: 15.34.0(@types/node@24.19.2)

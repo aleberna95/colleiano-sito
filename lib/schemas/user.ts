@@ -14,5 +14,7 @@ export const userSchema = auditSchema.extend({
   attivo: z.boolean(),
   devoCambiarePassword: z.boolean(),
   ultimaFestaId: z.string().optional(),
+  /** Può collegare Claude (server MCP). Lo scrive solo l'Admin SDK: `pnpm accesso-claude`. */
+  accessoClaude: z.boolean().optional(),
 });
 export type User = z.infer<typeof userSchema>;

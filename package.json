@@ -16,7 +16,9 @@
     "bootstrap:superadmin": "tsx scripts/bootstrap-superadmin.ts",
     "seed": "tsx scripts/seed-emulator.ts",
     "edizione-2026": "tsx scripts/edizione-2026.ts",
+    "accesso-claude": "tsx scripts/accesso-claude.ts",
     "test:e2e": "pnpm --dir functions build && pnpm build:sw && cross-env NEXT_PUBLIC_USE_EMULATORS=true next build && cross-env FUNCTIONS_DISCOVERY_TIMEOUT=60 firebase emulators:exec --only auth,firestore,functions --project demo-colleiano \"playwright test\"",
+    "test:mcp": "pnpm --dir functions build && cross-env FUNCTIONS_DISCOVERY_TIMEOUT=60 firebase emulators:exec --only auth,firestore,functions --project demo-colleiano \"vitest run --project mcp\"",
     "test:functions": "pnpm --dir functions build && cross-env FUNCTIONS_DISCOVERY_TIMEOUT=60 firebase emulators:exec --only auth,firestore,functions --project demo-colleiano \"vitest run --project functions\""
   },
   "dependencies": {
@@ -26,6 +28,7 @@
     "cn": "^0.5.0",
     "date-fns": "^4.4.0",
     "firebase": "^13.0.0",
+    "firebase-admin": "^14.5.0",
     "leaflet": "1.9.4",
     "lucide-react": "^1.60.0",
     "next": "16.4.2",
@@ -52,7 +55,6 @@
     "esbuild": "0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.2",
-    "firebase-admin": "^14.5.0",
     "firebase-tools": "^15.34.0",
     "serwist": "9.5.13",
     "tailwindcss": "^4",

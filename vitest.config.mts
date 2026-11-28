@@ -3,7 +3,11 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {
-    alias: { "@": fileURLToPath(new URL("./", import.meta.url)) },
+    alias: {
+      "@": fileURLToPath(new URL("./", import.meta.url)),
+      // `import "server-only"` esiste solo dentro Next: nei test è un modulo vuoto.
+      "server-only": fileURLToPath(new URL("./tests/server-only-stub.ts", import.meta.url)),
+    },
   },
   test: {
     projects: [
@@ -27,6 +31,17 @@ export default defineConfig({
         test: {
           name: "functions",
           include: ["tests/functions/**/*.test.ts"],
+          fileParallelism: false,
+          testTimeout: 30000,
+          hookTimeout: 30000,
+        },
+      },
+      {
+        // Il server MCP con gli emulatori (auth, firestore, functions): `pnpm test:mcp`
+        extends: true,
+        test: {
+          name: "mcp",
+          include: ["tests/mcp/**/*.test.ts"],
           fileParallelism: false,
           testTimeout: 30000,
           hookTimeout: 30000,

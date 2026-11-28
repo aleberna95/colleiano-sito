@@ -104,3 +104,23 @@ describe("feste (M1)", () => {
     await assertFails(getDocs(collection(mario(), "feste")));
   });
 });
+
+describe("users: accesso a Claude", () => {
+  it("l'utente non si abilita da solo (né il superadmin abilita gli altri)", async () => {
+    const base = { devoCambiarePassword: false, updatedAt: serverTimestamp(), updatedBy: "mario" };
+    await assertFails(updateDoc(doc(mario(), "users/mario"), { ...base, accessoClaude: true }));
+    await assertFails(
+      updateDoc(doc(superadmin(), "users/mario"), { devoCambiarePassword: false, accessoClaude: true, updatedAt: serverTimestamp(), updatedBy: "super" }),
+    );
+    // Nemmeno creando il profilo con il campo.
+    await assertFails(setDoc(doc(mario(), "users/nuovo"), profilo("nuovo", { accessoClaude: true })));
+  });
+
+  it("chi è già abilitato non cambia il campo, ma può continuare a fare le sue cose", async () => {
+    await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "users/mario"), { accessoClaude: true }));
+    const ref = doc(mario(), "users/mario");
+    await assertFails(updateDoc(ref, { devoCambiarePassword: false, accessoClaude: false, updatedAt: serverTimestamp(), updatedBy: "mario" }));
+    await assertSucceeds(updateDoc(ref, { devoCambiarePassword: false, updatedAt: serverTimestamp(), updatedBy: "mario" }));
+    await assertSucceeds(getDoc(ref));
+  });
+});
