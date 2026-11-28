@@ -4,13 +4,13 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { deleteField, doc, serverTimestamp, Timestamp, updateDoc } from "firebase/firestore";
 import { Archive, ArchiveRestore, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Campo } from "@/components/campo";
 import { AreaTesto, ConfermaAzione, Selezione, TitoloPagina } from "@/components/comuni";
 import { Avviso } from "@/components/stato";
+import { aggiornaImpostazioniFesta, cambiaStatoFesta } from "@/lib/scritture/festa";
 import { db } from "@/lib/firebase";
 import { useFesta } from "@/lib/festa-context";
 import { centsInEuroTesto, dataDaInput, dataPerInput, formatData, formatEuro, parseEuro } from "@/lib/format";
@@ -33,7 +33,6 @@ export default function ImpostazioniPage() {
   const { festa, festaId, io } = useFesta();
   const [esito, setEsito] = useState<{ tipo: "ok" | "errore"; testo: string }>();
   const modificabile = puoModificareFesta(io, festa) && festa.stato !== "archiviata";
-  const audit = () => ({ updatedAt: serverTimestamp(), updatedBy: io.uid });
 
   const form = useForm<Form>({
     resolver: zodResolver(formSchema),
@@ -53,14 +52,13 @@ export default function ImpostazioniPage() {
     const budget = parseEuro(v.budgetEuro);
     const categorie = [...new Set(v.categorie.split("\n").map((s) => s.trim()).filter(Boolean))];
     try {
-      await updateDoc(doc(db, "feste", festaId), {
+      await aggiornaImpostazioniFesta(db, festaId, io.uid, {
         nome: v.nome,
-        dataFesta: v.dataFesta ? Timestamp.fromDate(dataDaInput(v.dataFesta)) : deleteField(),
-        luogo: v.luogo || deleteField(),
-        budgetTotaleCents: budget ?? deleteField(),
-        categorieSpesa: categorie.length ? categorie : ["Altro"],
+        dataFesta: v.dataFesta ? dataDaInput(v.dataFesta) : undefined,
+        luogo: v.luogo || undefined,
+        budgetTotaleCents: budget,
+        categorieSpesa: categorie,
         stato: v.stato,
-        ...audit(),
       });
       setEsito({ tipo: "ok", testo: "Impostazioni salvate." });
     } catch {
@@ -125,7 +123,7 @@ export default function ImpostazioniPage() {
               <Button
                 variant="outline"
                 size="lg"
-                onClick={() => updateDoc(doc(db, "feste", festaId), { stato: "conclusa", ...audit() })}
+                onClick={() => cambiaStatoFesta(db, festaId, io.uid, "conclusa")}
               >
                 <ArchiveRestore aria-hidden />
                 Riapri la festa
@@ -136,7 +134,7 @@ export default function ImpostazioniPage() {
                 domanda="Archiviare la festa? Resterà consultabile ma nessuno potrà più modificarla (tranne i superadmin)."
                 conferma="Sì, archivia"
                 icona={<Archive aria-hidden />}
-                onConferma={() => updateDoc(doc(db, "feste", festaId), { stato: "archiviata", ...audit() })}
+                onConferma={() => cambiaStatoFesta(db, festaId, io.uid, "archiviata")}
               />
             )}
           </CardContent>

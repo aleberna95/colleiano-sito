@@ -303,3 +303,19 @@ Commit: `MCP-F5: documentazione e stato`.
 ---
 
 ## Esiti
+
+Esito F0: letto tutto (repo, CRM `src/lib/mcp/` e route, Zero Garage non ancora a fondo: lo si apre in F3 per la pagina di consenso). Differenze dalla spec:
+- `firebase-admin` (^14.5.0) è già nella root ma come devDependency: in F2 va spostato in `dependencies`.
+- `lib/firebase.ts` non ha `"use client"` ma crea app, Auth e Firestore appena importato (e `lib/callable.ts` lo importa): in Node non si può importare, quindi F1 separa le callable (`lib/callable-base.ts`) e F2 estrarrà la config in un modulo a parte.
+- Le scritture di `commissioni`, impostazioni festa e profilo erano inline nelle pagine (`commissioni/nuova`, `commissioni/[commId]`, `impostazioni`, `cambia-password`, `festa-context`): spostate in `lib/scritture/`.
+- Il test di parità dei permessi sta dentro i test delle regole (`tests/rules/*.test.ts`), non in un `permissions.test.ts` a parte.
+- "Le mie feste": il superadmin legge tutta la collezione `feste`, gli altri il collection group `membri` per `uid` con `attivo == true` (come `feste-context.tsx`).
+- `sito/page.tsx` (modalità festa) usa già `aggiornaFestaSito`; `creaEvento`/`creaAvviso` non ritornavano l'id (ora sì nelle funzioni di `lib/scritture`, i wrapper del browser restano uguali).
+- Il CRM usa `zod` 3 con `import "zod/v4"`; qui `zod` è già la 4, quindi si usa `zod` e `z.toJSONSchema`. Il CRM ha anche `oauth/authorize.ts` (Firestore + CIMD), non nell'elenco della spec: va copiato.
+- Ambiente: i test con gli emulatori girano solo togliendo i proxy di sistema (`env -u HTTPS_PROXY -u HTTP_PROXY -u http_proxy -u https_proxy -u JAVA_TOOL_OPTIONS ...`): con il proxy la Function `sitoFesta` non si registra ("request blocked") e le regole di Storage falliscono. Node 22 al posto del 24 va bene (solo un avviso). `next build` in sandbox: font mockati con `NEXT_FONT_GOOGLE_MOCKED_RESPONSES` e `--webpack` (con Turbopack il mock dei font non basta). Playwright: Chrome di sistema con un config locale non committato.
+
+Esito F1: scritture in `lib/scritture/{tasks,spese,sito,commissioni,festa}.ts` con `db` come primo argomento; `lib/data/*` restano wrapper sottili (`inviaSpesa` del browser carica la foto e poi chiama la versione di `lib/scritture` con `id` e `scontrini`). `creaEvento`, `creaAvviso` ritornano l'id.
+- `modificheAzione` in `lib/tasks.ts` con 9 test unitari; unica differenza dalla spec: `accetta` ha `responsabileUid: string | null`, perché la pagina permette di accettare una richiesta senza responsabile.
+- `lib/letture.ts` come da spec; `leggiFesteDiUtente(db, uid, superadmin = false)` (il claim lo passa il chiamante) più `leggiMappaConfig` e `leggiSitoConfig`, che servono a `get_sito` e a `upsert_evento` (luogo).
+- `lib/callable-base.ts`: `creaCallable(functions)` e `erroreCallable`; `lib/callable.ts` ri-esporta le funzioni del browser.
+- Lanciati: `pnpm check` (lint, typecheck, 34 test unitari), `pnpm test:rules` (87), `pnpm test:functions` (28), `next build --webpack` verdi. `test:e2e`: 8 verdi su 11; falliscono `spese.spec` (fallisce uguale sulla versione senza le mie modifiche, verificato con stash), `sito.spec` mappa (axe: contrasto di `.border-transparent` nella pagina pubblica della mappa, non toccata) e `sito.spec` offline: sono limiti della sandbox (font finti, Chrome di sistema), nessuno dipende da F1.

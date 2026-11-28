@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { Timestamp } from "firebase/firestore";
 import { vocePerTask } from "@/lib/schemas";
 import { descriviStorico } from "@/components/task-sezioni";
-import { destinatariRichiesta, filtraTask, ordinaPerScadenza, testoScadenza, type TaskConId } from "@/lib/tasks";
+import { destinatariRichiesta, filtraTask, modificheAzione, ordinaPerScadenza, testoScadenza, type TaskConId } from "@/lib/tasks";
 import { linkWhatsApp, testi } from "@/lib/whatsapp";
-import type { Membro } from "@/lib/schemas";
+import type { Membro, StatoTask } from "@/lib/schemas";
 
 const giorno = 24 * 3600_000;
 const tra = (giorni: number) => Timestamp.fromMillis(Date.now() + giorni * giorno);
@@ -107,5 +107,54 @@ describe("messaggi WhatsApp dei task", () => {
     expect(linkWhatsApp(testi.condividiTask({ titolo: "T", commissione: "C", stato: "Da fare", responsabile: "A", link: "L" }))).toMatch(
       /^https:\/\/wa\.me\/\?text=T%0ACommissione/,
     );
+  });
+});
+
+describe("modificheAzione (le azioni della pagina del task)", () => {
+  const t = (stato: StatoTask) => task("t", { stato });
+
+  it("Inizio, Riapri e Riprendo portano in corso; solo Riprendo toglie il motivo del blocco", () => {
+    expect(modificheAzione(t("da_fare"), { tipo: "stato", stato: "in_corso" })).toEqual({ stato: "in_corso" });
+    expect(modificheAzione(t("fatto"), { tipo: "stato", stato: "in_corso" })).toEqual({ stato: "in_corso" });
+    const riprendo = modificheAzione(t("bloccato"), { tipo: "stato", stato: "in_corso" });
+    expect(riprendo).toEqual({ stato: "in_corso", motivoBlocco: undefined });
+    expect("motivoBlocco" in riprendo).toBe(true);
+  });
+
+  it("Fatto toglie il motivo del blocco", () => {
+    const m = modificheAzione(t("bloccato"), { tipo: "stato", stato: "fatto" });
+    expect(m).toEqual({ stato: "fatto", motivoBlocco: undefined });
+    expect("motivoBlocco" in m).toBe(true);
+  });
+
+  it("Sono bloccato vuole il motivo e lo ripulisce", () => {
+    expect(modificheAzione(t("in_corso"), { tipo: "stato", stato: "bloccato", motivoBlocco: "  manca il camion " })).toEqual({
+      stato: "bloccato", motivoBlocco: "manca il camion",
+    });
+    expect(() => modificheAzione(t("in_corso"), { tipo: "stato", stato: "bloccato" })).toThrow();
+    expect(() => modificheAzione(t("in_corso"), { tipo: "stato", stato: "bloccato", motivoBlocco: "  " })).toThrow();
+  });
+
+  it("annulla e rimetti da fare cambiano solo lo stato; non si torna a richiesta", () => {
+    expect(modificheAzione(t("in_corso"), { tipo: "stato", stato: "annullato" })).toEqual({ stato: "annullato" });
+    expect(modificheAzione(t("annullato"), { tipo: "stato", stato: "da_fare" })).toEqual({ stato: "da_fare" });
+    expect(() => modificheAzione(t("da_fare"), { tipo: "stato", stato: "richiesta" })).toThrow();
+  });
+
+  it("assegna: con una persona cambia solo il responsabile, senza torna da fare", () => {
+    expect(modificheAzione(t("in_corso"), { tipo: "assegna", responsabileUid: "luca" })).toEqual({ responsabileUid: "luca" });
+    const m = modificheAzione(t("bloccato"), { tipo: "assegna", responsabileUid: null });
+    expect(m).toEqual({ responsabileUid: null, stato: "da_fare", motivoBlocco: undefined });
+    expect("motivoBlocco" in m).toBe(true);
+  });
+
+  it("accetta una richiesta: da fare con il responsabile (o senza)", () => {
+    expect(modificheAzione(t("richiesta"), { tipo: "accetta", responsabileUid: "luca" })).toEqual({ stato: "da_fare", responsabileUid: "luca" });
+    expect(modificheAzione(t("richiesta"), { tipo: "accetta", responsabileUid: null })).toEqual({ stato: "da_fare", responsabileUid: null });
+  });
+
+  it("rifiuta una richiesta: annullata con il motivo", () => {
+    expect(modificheAzione(t("richiesta"), { tipo: "rifiuta", motivo: " Non serve " })).toEqual({ stato: "annullato", motivoRifiuto: "Non serve" });
+    expect(() => modificheAzione(t("richiesta"), { tipo: "rifiuta", motivo: " " })).toThrow();
   });
 });

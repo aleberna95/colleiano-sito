@@ -1,26 +1,27 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, serverTimestamp, setDoc, Timestamp, updateDoc } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { deleteObject, getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { db, storage } from "@/lib/firebase";
-import { orariDaInput } from "@/lib/programma";
 import {
   CONFIG_SITO_VUOTA,
   type AvvisoForm,
-  type AvvisoSito,
   type EventoForm,
+  type PaginaPubblica,
+  type AvvisoSito,
   type EventoProgramma,
   type MappaConfig,
-  type PaginaPubblica,
   type Punto,
   type PuntoForm,
   type SitoConfig,
   type WifiForm,
 } from "@/lib/schemas";
+import * as scr from "@/lib/scritture/sito";
+import type { DatiSitoConfig } from "@/lib/scritture/sito";
 import { useLista, type Caricato } from "./tasks";
 
-export type DatiSitoConfig = Omit<SitoConfig, "updatedAt" | "updatedBy">;
+export type { DatiSitoConfig };
 
 /** sito/config in tempo reale; se non esiste ancora, i campi vuoti. */
 export function useSitoConfig(): Caricato<DatiSitoConfig> {
@@ -38,37 +39,14 @@ export function useSitoConfig(): Caricato<DatiSitoConfig> {
 }
 
 /** Riscrive tutto sito/config (solo superadmin). I campi facoltativi vuoti non si mandano. */
-export function salvaSitoConfig(uid: string, dati: DatiSitoConfig) {
-  const { festaInEvidenzaId, immagineCopertina, ...resto } = dati;
-  return setDoc(doc(db, "sito", "config"), {
-    ...resto,
-    ...(festaInEvidenzaId ? { festaInEvidenzaId } : {}),
-    ...(immagineCopertina ? { immagineCopertina } : {}),
-    updatedAt: serverTimestamp(),
-    updatedBy: uid,
-  });
-}
+export const salvaSitoConfig = (uid: string, dati: DatiSitoConfig) => scr.salvaSitoConfig(db, uid, dati);
 
 /** Campi del sito sul documento della festa; la Function li copia in sitoFeste. */
-export function aggiornaFestaSito(
+export const aggiornaFestaSito = (
   festaId: string,
   uid: string,
   modifiche: { paginaPubblica?: PaginaPubblica; modalitaFesta?: boolean; inArchivioPubblico?: boolean },
-) {
-  const pagina = modifiche.paginaPubblica;
-  return updateDoc(doc(db, "feste", festaId), {
-    ...modifiche,
-    ...(pagina && {
-      paginaPubblica: {
-        ...(pagina.testo ? { testo: pagina.testo } : {}),
-        ...(pagina.copertina ? { copertina: pagina.copertina } : {}),
-        galleria: pagina.galleria,
-      },
-    }),
-    updatedAt: serverTimestamp(),
-    updatedBy: uid,
-  });
-}
+) => scr.aggiornaFestaSito(db, festaId, uid, modifiche);
 
 /** Riduce l'immagine (WebP, lato lungo al massimo `latoMax`): il sito deve restare leggero (SPEC 7.2). */
 async function riduci(file: File, latoMax: number): Promise<{ blob: Blob; larghezza: number; altezza: number }> {
@@ -191,27 +169,9 @@ export function useProgramma(festaId: string) {
   return useLista<EventoProgramma>(["feste", festaId, "programma"], [], (a, b) => a.inizio.toMillis() - b.inizio.toMillis() || a.ordine - b.ordine);
 }
 
-function datiEvento(v: EventoForm) {
-  const { inizio, fine } = orariDaInput(v.giorno, v.inizio, v.fine);
-  return {
-    titolo: v.titolo.trim(),
-    inizio: Timestamp.fromDate(inizio),
-    fine: fine ? Timestamp.fromDate(fine) : undefined,
-    puntoId: v.puntoId || undefined,
-    descrizione: v.descrizione.trim() || undefined,
-  };
-}
+export const creaEvento = (festaId: string, uid: string, v: EventoForm, ordine: number) => scr.creaEvento(db, festaId, uid, v, ordine).then(() => undefined);
 
-export async function creaEvento(festaId: string, uid: string, v: EventoForm, ordine: number) {
-  const ora = serverTimestamp();
-  const dati = Object.fromEntries(Object.entries(datiEvento(v)).filter(([, x]) => x !== undefined));
-  await addDoc(collection(db, "feste", festaId, "programma"), { ...dati, ordine, createdAt: ora, createdBy: uid, updatedAt: ora, updatedBy: uid });
-}
-
-export function aggiornaEvento(festaId: string, id: string, uid: string, v: EventoForm) {
-  const dati = Object.fromEntries(Object.entries(datiEvento(v)).map(([k, x]) => [k, x ?? deleteField()]));
-  return updateDoc(doc(db, "feste", festaId, "programma", id), { ...dati, updatedAt: serverTimestamp(), updatedBy: uid });
-}
+export const aggiornaEvento = (festaId: string, id: string, uid: string, v: EventoForm) => scr.aggiornaEvento(db, festaId, id, uid, v);
 
 export const eliminaEvento = (festaId: string, id: string) => deleteDoc(doc(db, "feste", festaId, "programma", id));
 
@@ -224,14 +184,8 @@ export function useAvvisi(festaId: string) {
   return useLista<AvvisoSito>(["feste", festaId, "avvisi"], [], (a, b) => (b.createdAt?.toMillis() ?? Date.now()) - (a.createdAt?.toMillis() ?? Date.now()));
 }
 
-export async function creaAvviso(festaId: string, uid: string, { testo, tipo }: AvvisoForm) {
-  const ora = serverTimestamp();
-  await addDoc(collection(db, "feste", festaId, "avvisi"), {
-    testo: testo.trim(), tipo, attivo: true, createdAt: ora, createdBy: uid, updatedAt: ora, updatedBy: uid,
-  });
-}
+export const creaAvviso = (festaId: string, uid: string, v: AvvisoForm) => scr.creaAvviso(db, festaId, uid, v).then(() => undefined);
 
-export const mostraAvviso = (festaId: string, id: string, uid: string, attivo: boolean) =>
-  updateDoc(doc(db, "feste", festaId, "avvisi", id), { attivo, updatedAt: serverTimestamp(), updatedBy: uid });
+export const mostraAvviso = (festaId: string, id: string, uid: string, attivo: boolean) => scr.mostraAvviso(db, festaId, id, uid, attivo);
 
 export const eliminaAvviso = (festaId: string, id: string) => deleteDoc(doc(db, "feste", festaId, "avvisi", id));

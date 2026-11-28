@@ -1,8 +1,9 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { collection, doc, onSnapshot, serverTimestamp, updateDoc } from "firebase/firestore";
+import { collection, doc, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { ricordaUltimaFesta } from "@/lib/scritture/festa";
 import { useUtente } from "@/lib/auth-context";
 import type { Io } from "@/lib/permissions";
 import type { Commissione, Festa, Membro } from "@/lib/schemas";
@@ -66,11 +67,7 @@ export function FestaProvider({
   // La festa aperta viene ricordata (SPEC 6.1).
   useEffect(() => {
     if (profilo && profilo.ultimaFestaId !== festaId && !profilo.devoCambiarePassword) {
-      updateDoc(doc(db, "users", user.uid), {
-        ultimaFestaId: festaId,
-        updatedAt: serverTimestamp(),
-        updatedBy: user.uid,
-      }).catch(() => {});
+      ricordaUltimaFesta(db, user.uid, festaId).catch(() => {});
     }
   }, [festaId, profilo, user.uid]);
 

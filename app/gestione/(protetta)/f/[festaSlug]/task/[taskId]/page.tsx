@@ -14,8 +14,9 @@ import { aggiornaTask, useTasks } from "@/lib/data/tasks";
 import { useFesta } from "@/lib/festa-context";
 import { dataDaInput, dataPerInput, formatGiorno } from "@/lib/format";
 import { assegnabili, permessiTask } from "@/lib/permissions";
-import type { Membro, StatoTask, Task } from "@/lib/schemas";
-import { NOMI_STATO, type TaskConId } from "@/lib/tasks";
+import type { Membro, StatoTask } from "@/lib/schemas";
+import type { Modifiche } from "@/lib/scritture/tasks";
+import { modificheAzione, NOMI_STATO, type TaskConId } from "@/lib/tasks";
 import { linkPagina, testi } from "@/lib/whatsapp";
 
 export default function TaskDettaglioPage() {
@@ -205,12 +206,12 @@ function Azioni({ task }: { task: TaskConId }) {
     return p && p.uid !== io.uid ? [{ persona: p, testo: testi.taskAssegnato({ nome: p.nomeVisualizzato, titolo: task.titolo, scadenza, link }) }] : [];
   };
 
-  async function salva(modifiche: Partial<Record<keyof Task, unknown>>, nuovoEsito?: Esito) {
+  async function salva(modifiche: Modifiche, nuovoEsito?: Esito) {
     setInCorso(true);
     setErrore(undefined);
     setEsito(undefined);
     try {
-      await aggiornaTask(festaId, task.id, io.uid, modifiche as Parameters<typeof aggiornaTask>[3]);
+      await aggiornaTask(festaId, task.id, io.uid, modifiche);
       setEsito(nuovoEsito);
       setBlocco(undefined);
       setRifiuto(undefined);
@@ -250,7 +251,7 @@ function Azioni({ task }: { task: TaskConId }) {
           size="lg"
           disabled={inCorso || (!scelta && !daAssegnare)}
           onClick={() =>
-            salva({ stato: "da_fare", responsabileUid: scelta || null }, {
+            salva(modificheAzione(task, { tipo: "accetta", responsabileUid: scelta || null }), {
               testo: "Richiesta accettata.",
               avvisi: [
                 ...(richiedente && richiedente.uid !== io.uid
@@ -278,7 +279,7 @@ function Azioni({ task }: { task: TaskConId }) {
                 className="bg-colleiano-danger text-white hover:bg-colleiano-danger/90"
                 disabled={inCorso || !rifiuto.trim()}
                 onClick={() =>
-                  salva({ stato: "annullato", motivoRifiuto: rifiuto.trim() }, {
+                  salva(modificheAzione(task, { tipo: "rifiuta", motivo: rifiuto }), {
                     testo: "Richiesta rifiutata.",
                     avvisi: richiedente && richiedente.uid !== io.uid
                       ? [{ persona: richiedente, testo: testi.richiestaRifiutata({ nome: richiedente.nomeVisualizzato, titolo: task.titolo, motivo: rifiuto.trim(), link }) }]
@@ -308,7 +309,7 @@ function Azioni({ task }: { task: TaskConId }) {
         domanda="Vuoi davvero ritirare la richiesta?"
         conferma="Sì, ritira"
         icona={<Undo2 aria-hidden />}
-        onConferma={() => salva({ stato: "annullato" }, { testo: "Richiesta ritirata.", avvisi: [] })}
+        onConferma={() => salva(modificheAzione(task, { tipo: "stato", stato: "annullato" }), { testo: "Richiesta ritirata.", avvisi: [] })}
       />,
     );
   }
@@ -316,15 +317,15 @@ function Azioni({ task }: { task: TaskConId }) {
   if (task.stato !== "richiesta" && conResponsabile) {
     const bottoni = [];
     if (task.stato === "da_fare" && puoStato("in_corso"))
-      bottoni.push(<Button key="inizio" size="lg" variant="outline" disabled={inCorso} onClick={() => salva({ stato: "in_corso" })}><Play aria-hidden />Inizio</Button>);
+      bottoni.push(<Button key="inizio" size="lg" variant="outline" disabled={inCorso} onClick={() => salva(modificheAzione(task, { tipo: "stato", stato: "in_corso" }))}><Play aria-hidden />Inizio</Button>);
     if (task.stato === "bloccato" && puoStato("in_corso"))
-      bottoni.push(<Button key="riprendo" size="lg" variant="outline" disabled={inCorso} onClick={() => salva({ stato: "in_corso", motivoBlocco: undefined })}><Play aria-hidden />Riprendo</Button>);
+      bottoni.push(<Button key="riprendo" size="lg" variant="outline" disabled={inCorso} onClick={() => salva(modificheAzione(task, { tipo: "stato", stato: "in_corso" }))}><Play aria-hidden />Riprendo</Button>);
     if (["da_fare", "in_corso", "bloccato"].includes(task.stato) && puoStato("fatto"))
-      bottoni.push(<Button key="fatto" size="lg" disabled={inCorso} onClick={() => salva({ stato: "fatto", motivoBlocco: undefined }, { testo: "Ottimo, task fatto!", avvisi: [] })}><Check aria-hidden />Fatto</Button>);
+      bottoni.push(<Button key="fatto" size="lg" disabled={inCorso} onClick={() => salva(modificheAzione(task, { tipo: "stato", stato: "fatto" }), { testo: "Ottimo, task fatto!", avvisi: [] })}><Check aria-hidden />Fatto</Button>);
     if (["da_fare", "in_corso"].includes(task.stato) && puoStato("bloccato") && blocco === undefined)
       bottoni.push(<Button key="blocca" size="lg" variant="outline" disabled={inCorso} onClick={() => setBlocco("")}><Pause aria-hidden />Sono bloccato</Button>);
     if (task.stato === "fatto" && puoStato("in_corso"))
-      bottoni.push(<Button key="riapri" size="lg" variant="outline" disabled={inCorso} onClick={() => salva({ stato: "in_corso" })}><RotateCcw aria-hidden />Riapri</Button>);
+      bottoni.push(<Button key="riapri" size="lg" variant="outline" disabled={inCorso} onClick={() => salva(modificheAzione(task, { tipo: "stato", stato: "in_corso" }))}><RotateCcw aria-hidden />Riapri</Button>);
     if (bottoni.length) contenuto.push(<div key="stati" className="flex flex-wrap gap-2">{bottoni}</div>);
   }
 
@@ -333,7 +334,7 @@ function Azioni({ task }: { task: TaskConId }) {
       <div key="blocco" className="flex flex-col gap-3 rounded-md bg-muted/60 p-4">
         <AreaTesto id="motivo-blocco" label="Cosa ti blocca?" value={blocco} maxLength={500} onChange={(e) => setBlocco(e.target.value)} />
         <div className="flex flex-wrap gap-2">
-          <Button size="lg" disabled={inCorso || !blocco.trim()} onClick={() => salva({ stato: "bloccato", motivoBlocco: blocco.trim() })}>
+          <Button size="lg" disabled={inCorso || !blocco.trim()} onClick={() => salva(modificheAzione(task, { tipo: "stato", stato: "bloccato", motivoBlocco: blocco }))}>
             <Pause aria-hidden />
             Segna come bloccato
           </Button>
@@ -356,7 +357,7 @@ function Azioni({ task }: { task: TaskConId }) {
           disabled={inCorso || scelta === (task.responsabileUid ?? "") || (!scelta && !daAssegnare)}
           onClick={() =>
             salva(
-              { responsabileUid: scelta || null, ...(!scelta && { stato: "da_fare", motivoBlocco: undefined }) },
+              modificheAzione(task, { tipo: "assegna", responsabileUid: scelta || null }),
               { testo: scelta ? `Assegnato a ${nomeDi(scelta)}.` : "Ora il task è da assegnare.", avvisi: avvisoAssegnato(scelta || null) },
             )
           }
@@ -370,7 +371,7 @@ function Azioni({ task }: { task: TaskConId }) {
 
   if (task.stato === "annullato" && permessi.gestisce && !task.motivoRifiuto) {
     contenuto.push(
-      <Button key="ripristina" size="lg" variant="outline" disabled={inCorso} onClick={() => salva({ stato: "da_fare" })}>
+      <Button key="ripristina" size="lg" variant="outline" disabled={inCorso} onClick={() => salva(modificheAzione(task, { tipo: "stato", stato: "da_fare" }))}>
         <RotateCcw aria-hidden />
         Rimetti da fare
       </Button>,
@@ -385,7 +386,7 @@ function Azioni({ task }: { task: TaskConId }) {
         domanda="Vuoi davvero annullare questo task?"
         conferma="Sì, annulla"
         icona={<CircleSlash aria-hidden />}
-        onConferma={() => salva({ stato: "annullato" }, { testo: "Task annullato.", avvisi: [] })}
+        onConferma={() => salva(modificheAzione(task, { tipo: "stato", stato: "annullato" }), { testo: "Task annullato.", avvisi: [] })}
       />,
     );
   }

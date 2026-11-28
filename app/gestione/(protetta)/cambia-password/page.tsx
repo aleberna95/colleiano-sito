@@ -7,13 +7,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { FirebaseError } from "firebase/app";
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "firebase/auth";
-import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Campo } from "@/components/campo";
 import { Avviso } from "@/components/stato";
 import { db } from "@/lib/firebase";
+import { segnaPasswordCambiata } from "@/lib/scritture/festa";
 import { useUtente } from "@/lib/auth-context";
 import { messaggioErrore } from "@/lib/auth-errors";
 
@@ -50,11 +50,7 @@ export default function CambiaPasswordPage() {
       await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email!, attuale));
       await updatePassword(user, nuova);
       if (obbligatorio) {
-        await updateDoc(doc(db, "users", user.uid), {
-          devoCambiarePassword: false,
-          updatedAt: serverTimestamp(),
-          updatedBy: user.uid,
-        });
+        await segnaPasswordCambiata(db, user.uid);
       }
       router.replace("/gestione");
     } catch (err) {

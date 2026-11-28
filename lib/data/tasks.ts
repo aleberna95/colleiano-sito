@@ -1,24 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  addDoc,
-  collection,
-  deleteDoc,
-  deleteField,
-  doc,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-  type FieldValue,
-} from "firebase/firestore";
+import { collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, where } from "firebase/firestore";
 import { deleteObject, getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { db, storage } from "@/lib/firebase";
 import type { Allegato, Commento, Storico, Task } from "@/lib/schemas";
+import * as scr from "@/lib/scritture/tasks";
 import type { TaskConId } from "@/lib/tasks";
+
+export type { NuovoTask } from "@/lib/scritture/tasks";
 
 export type Caricato<T> = { stato: "caricamento" } | { stato: "errore" } | { stato: "ok"; dati: T };
 
@@ -72,57 +62,19 @@ export function useStoricoTask(festaId: string, taskId: string) {
 }
 
 // ---- Scritture: dirette su Firestore, i permessi li controllano le regole ----
+// La logica sta in lib/scritture/tasks.ts (usata anche dal server MCP); qui solo il `db` del browser.
 
-type Modifiche = { [K in keyof Task]?: Task[K] | FieldValue | null };
-
-export type NuovoTask = Pick<Task, "titolo" | "commissioneId" | "responsabileUid" | "priorita"> & {
-  descrizione?: string;
-  scadenza?: Date;
-  richiesta: boolean;
-};
-
-export async function creaTask(festaId: string, uid: string, t: NuovoTask): Promise<string> {
-  const ora = serverTimestamp();
-  const r = await addDoc(collection(db, "feste", festaId, "tasks"), {
-    titolo: t.titolo,
-    commissioneId: t.commissioneId,
-    responsabileUid: t.richiesta ? null : t.responsabileUid,
-    stato: t.richiesta ? "richiesta" : "da_fare",
-    priorita: t.priorita,
-    checklist: [],
-    link: [],
-    eliminato: false,
-    ...(t.richiesta && { richiestoDa: uid }),
-    ...(t.descrizione && { descrizione: t.descrizione }),
-    ...(t.scadenza && { scadenza: t.scadenza }),
-    createdAt: ora,
-    createdBy: uid,
-    updatedAt: ora,
-    updatedBy: uid,
-  });
-  return r.id;
-}
+export const creaTask = (festaId: string, uid: string, t: scr.NuovoTask) => scr.creaTask(db, festaId, uid, t);
 
 /** Campi `undefined` = da togliere. */
-export function aggiornaTask(festaId: string, taskId: string, uid: string, modifiche: Modifiche) {
-  const dati = Object.fromEntries(Object.entries(modifiche).map(([k, v]) => [k, v === undefined ? deleteField() : v]));
-  return updateDoc(doc(db, "feste", festaId, "tasks", taskId), { ...dati, updatedAt: serverTimestamp(), updatedBy: uid });
-}
+export const aggiornaTask = (festaId: string, taskId: string, uid: string, modifiche: scr.Modifiche) =>
+  scr.aggiornaTask(db, festaId, taskId, uid, modifiche);
 
-export function aggiungiCommento(festaId: string, taskId: string, uid: string, testo: string) {
-  return addDoc(collection(db, "feste", festaId, "tasks", taskId, "commenti"), {
-    testo,
-    autoreUid: uid,
-    createdAt: serverTimestamp(),
-  });
-}
+export const aggiungiCommento = (festaId: string, taskId: string, uid: string, testo: string) =>
+  scr.aggiungiCommento(db, festaId, taskId, uid, testo);
 
-export function modificaCommento(festaId: string, taskId: string, commentoId: string, testo: string) {
-  return updateDoc(doc(db, "feste", festaId, "tasks", taskId, "commenti", commentoId), {
-    testo,
-    modificatoAt: serverTimestamp(),
-  });
-}
+export const modificaCommento = (festaId: string, taskId: string, commentoId: string, testo: string) =>
+  scr.modificaCommento(db, festaId, taskId, commentoId, testo);
 
 export const MAX_ALLEGATO_MB = 10;
 

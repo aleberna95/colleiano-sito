@@ -1,9 +1,11 @@
 "use client";
 
-import { collection, doc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { collection, doc } from "firebase/firestore";
 import { ref, uploadBytes } from "firebase/storage";
 import { db, storage } from "@/lib/firebase";
-import type { Movimento, PagatoDa, Rimborso, Storico } from "@/lib/schemas";
+import type { Movimento, Rimborso, Storico } from "@/lib/schemas";
+import * as scr from "@/lib/scritture/spese";
+import type { DatiSpesa } from "@/lib/scritture/spese";
 import type { MovimentoConId, RimborsoConId } from "@/lib/spese";
 import { useLista, type Caricato } from "./tasks";
 
@@ -24,36 +26,20 @@ export function useStoricoMovimento(festaId: string, movimentoId: string) {
   );
 }
 
-export type DatiSpesa = Pick<Movimento, "commissioneId" | "descrizione" | "importoCents" | "categoria"> & {
-  dataSpesa: Date;
-  pagatoDa: PagatoDa;
-};
+export type { DatiSpesa };
 
 /** Nuova spesa "in attesa": prima la foto dello scontrino in Storage, poi il documento (SPEC 6.4). */
 export async function inviaSpesa(festaId: string, uid: string, dati: DatiSpesa, foto?: File): Promise<string> {
-  const d = doc(collection(db, "feste", festaId, "movimenti"));
+  const id = doc(collection(db, "feste", festaId, "movimenti")).id;
   const scontrini = [];
   if (foto) {
-    const path = `feste/${festaId}/movimenti/${d.id}/${Date.now()}`;
+    const path = `feste/${festaId}/movimenti/${id}/${Date.now()}`;
     await uploadBytes(ref(storage, path), foto, { contentType: foto.type });
     scontrini.push({ path, nome: foto.name.slice(0, 200) || "scontrino", mime: foto.type });
   }
-  const ora = serverTimestamp();
-  await setDoc(d, {
-    tipo: "spesa",
-    ...dati,
-    stato: "in_attesa",
-    scontrini,
-    eliminato: false,
-    createdAt: ora,
-    createdBy: uid,
-    updatedAt: ora,
-    updatedBy: uid,
-  });
-  return d.id;
+  return scr.inviaSpesa(db, festaId, uid, dati, { id, scontrini });
 }
 
 /** Modifica o ritiro (eliminato) prima dell'approvazione. Lo stato lo cambiano solo le Functions. */
-export function aggiornaSpesa(festaId: string, id: string, uid: string, modifiche: Partial<DatiSpesa & { eliminato: boolean }>) {
-  return updateDoc(doc(db, "feste", festaId, "movimenti", id), { ...modifiche, updatedAt: serverTimestamp(), updatedBy: uid });
-}
+export const aggiornaSpesa = (festaId: string, id: string, uid: string, modifiche: Partial<DatiSpesa & { eliminato: boolean }>) =>
+  scr.aggiornaSpesa(db, festaId, id, uid, modifiche);

@@ -2,7 +2,6 @@
 
 import { Suspense, useState } from "react";
 import { useParams } from "next/navigation";
-import { deleteField, doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import Link from "next/link";
 import { Plus, Receipt, UserPlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,6 +15,7 @@ import { aggiornaRuoli, erroreCallable } from "@/lib/callable";
 import { useMovimenti } from "@/lib/data/spese";
 import { useTasks } from "@/lib/data/tasks";
 import { db } from "@/lib/firebase";
+import { aggiornaCommissione } from "@/lib/scritture/commissioni";
 import { useFesta, type CommissioneConId } from "@/lib/festa-context";
 import { COLORI_COMMISSIONE, formatEuro } from "@/lib/format";
 import { creazioneTask, modificaCommissione, puoGestireMembriCommissione, puoInserireSpesa } from "@/lib/permissions";
@@ -67,20 +67,7 @@ function CommissioneDettaglio() {
               nomeBloccato={c.generale}
               etichetta="Salva"
               onSalva={async (d) => {
-                const audit = { updatedAt: serverTimestamp(), updatedBy: io.uid };
-                const descrizione = d.descrizione ?? deleteField();
-                await updateDoc(
-                  doc(db, "feste", festaId, "commissioni", c.id),
-                  permesso === "descrizione"
-                    ? { descrizione, ...audit }
-                    : {
-                        nome: d.nome,
-                        descrizione,
-                        colore: d.colore,
-                        budgetCents: d.budgetCents ?? deleteField(),
-                        ...audit,
-                      },
-                );
+                await aggiornaCommissione(db, festaId, c.id, io.uid, d, permesso === "descrizione");
                 setModifica(false);
               }}
             />

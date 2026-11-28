@@ -1,5 +1,6 @@
 import { STATI_APERTI, type Membro, type StatoTask, type Task } from "./schemas";
 import { giorniAlla } from "./format";
+import type { Modifiche } from "./scritture/tasks";
 
 export type TaskConId = Task & { id: string };
 
@@ -89,4 +90,52 @@ export function destinatariRichiesta(membri: Membro[], commissioneId: string): M
   const attivi = membri.filter((m) => m.attivo);
   const referenti = attivi.filter((m) => m.commissioni[commissioneId] === "referente");
   return referenti.length ? referenti : attivi.filter((m) => m.ruoloFesta === "admin");
+}
+
+// ---- Azioni sul task (le usano la pagina del task e il server MCP) ----
+
+export type AzioneTask =
+  | { tipo: "stato"; stato: StatoTask; motivoBlocco?: string }
+  | { tipo: "assegna"; responsabileUid: string | null }
+  | { tipo: "accetta"; responsabileUid: string | null }
+  | { tipo: "rifiuta"; motivo: string };
+
+/**
+ * I campi da scrivere per un'azione, esattamente come li scrive la pagina del task.
+ * `undefined` = togli il campo. Non controlla i permessi: lo fanno `permessiTask` e le regole.
+ */
+export function modificheAzione(task: Pick<Task, "stato">, azione: AzioneTask): Modifiche {
+  switch (azione.tipo) {
+    case "stato": {
+      switch (azione.stato) {
+        case "in_corso":
+          // "Riprendo" toglie il motivo del blocco; "Inizio" e "Riapri" non hanno nulla da togliere.
+          return task.stato === "bloccato" ? { stato: "in_corso", motivoBlocco: undefined } : { stato: "in_corso" };
+        case "fatto":
+          return { stato: "fatto", motivoBlocco: undefined };
+        case "bloccato": {
+          const motivo = azione.motivoBlocco?.trim();
+          if (!motivo) throw new Error("Per segnare un task come bloccato serve il motivo.");
+          return { stato: "bloccato", motivoBlocco: motivo };
+        }
+        case "da_fare":
+        case "annullato":
+          return { stato: azione.stato };
+        case "richiesta":
+          throw new Error("Un task non torna a essere una richiesta.");
+      }
+    }
+    case "assegna":
+      // Senza responsabile il task torna "da fare" (le regole vogliono in corso/bloccato/fatto solo con un responsabile).
+      return azione.responsabileUid
+        ? { responsabileUid: azione.responsabileUid }
+        : { responsabileUid: null, stato: "da_fare", motivoBlocco: undefined };
+    case "accetta":
+      return { stato: "da_fare", responsabileUid: azione.responsabileUid };
+    case "rifiuta": {
+      const motivo = azione.motivo.trim();
+      if (!motivo) throw new Error("Per rifiutare una richiesta serve il motivo.");
+      return { stato: "annullato", motivoRifiuto: motivo };
+    }
+  }
 }
