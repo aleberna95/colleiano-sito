@@ -35,6 +35,17 @@ Next 16 ha API diverse da quelle note: leggere `node_modules/next/dist/docs/` pr
 - `tests/unit/`, `tests/rules/` (emulatore), `tests/e2e/`.
 - `scripts/` bootstrap superadmin e seed dell'emulatore.
 
+## Server MCP (Claude si collega al gestionale)
+Specifica: `docs/specs/mcp-technical.md`. Endpoint `https://colleiano.it/mcp` (rewrite di `POST /api/mcp`), server stateless `colleiano-hub`, in `lib/mcp/`.
+- **Identità**: ogni persona collega il proprio account e il server agisce **con i suoi permessi**, mai da admin. `lib/mcp/identita.ts` (`sessionePer(uid)`) crea una `FirebaseApp` per utente (`mcp-<uid>`) con l'SDK **client** di Firebase in Node e `signInWithCustomToken`; il token lo crea l'Admin SDK, quindi i claim (`superadmin`) arrivano nell'ID token. Regole di Firestore e Functions valgono come nell'app. Sessioni in cache 30 minuti; a ogni chiamata si ricontrolla `users/{uid}.attivo` e `accessoClaude` (altrimenti `ACCESSO_REVOCATO`).
+- **Admin SDK**: solo in `lib/server/admin.ts` (verifica ID token, custom token, OAuth, rate limit, log). **Mai sui dati della festa**: nessun file sotto `lib/mcp/tools/` può importarlo (lo controlla `tests/unit/mcp/contesto.test.ts`).
+- **Abilitare una persona**: `pnpm accesso-claude --project colleiano --email <email> --on` (`--off` toglie anche grant e token). Senza `users/{uid}.accessoClaude` il consenso è negato.
+- **OAuth** (copiato dal CRM): client CIMD in allowlist (Claude Code, Claude), PKCE S256, token opachi `coll_ac_`/`coll_at_`/`coll_rt_` salvati come hash in `oauthCodes`/`oauthGrants`/`oauthTokens` (regole `if false`), refresh con rotazione e rilevamento del riuso, scope `colleiano offline_access`. Pagina di consenso `/oauth/authorize` con login Firebase; pagina "Collegamenti a Claude" nel gestionale (`f/[festaSlug]/claude`). Il service worker non tocca `/oauth`, `/api`, `/mcp`, `/.well-known`.
+- **Limiti e log**: 20 chiamate ogni 10 s (memoria) e 500 al giorno per persona (`mcp/uso/giorni/{data}`); log in `mcp/log/voci` con uid a 6 lettere, tool, esito, durata, `scadeAt` a 90 giorni. Mai nei log token, codici, email, telefoni, importi o testi.
+- **Tool** (`lib/mcp/tools/`, scritti con `defineTool`, registrati in `registry.ts`): lettura `list_feste`, `get_festa_overview`, `list_commissioni`, `list_persone`, `list_tasks`, `get_task`, `list_spese`, `get_cassa`, `list_programma`, `get_sito`; scrittura `create_tasks`, `update_task`, `decide_request`, `add_comment`, `create_spesa`, `decide_spese`, `register_entrata`, `upsert_evento`, `publish_avviso`, `set_avviso_visibile`, `set_modalita_festa`, `update_pagina_festa`, `update_testi_sito`.
+- **Regole dei tool**: usano solo `sessione.db`, `sessione.callable` e le funzioni di `lib/scritture`, `lib/letture`, `lib/permissions`, `lib/tasks`, `lib/spese`, `lib/whatsapp` (le stesse dell'app: se cambia una regola di scrittura si cambia lì). Prima di scrivere controllano `lib/permissions.ts` e rispondono `NON_PERMESSO: ...`. **Nessun tool di cancellazione, nessun upload.** Soldi e sito pubblico (`decide_spese`, `register_entrata`, `publish_avviso`, `set_modalita_festa`, `update_pagina_festa`, `update_testi_sito`) senza `confirm: true` ritornano solo un'anteprima. I messaggi WhatsApp sono link `wa.me` proposti, mai inviati; il telefono sta solo dentro il link. Un tool nuovo: `defineTool`, permessi, `confirm` se tocca soldi o il sito pubblico, test in `tests/unit/mcp/` e `tests/mcp/tools.test.ts`.
+- Test: `pnpm test:mcp` (emulatori auth, firestore, functions con l'Admin SDK vero). Nel sandbox senza rete libera servono gli emulatori senza proxy di sistema.
+
 ## Comandi
 | Comando | Cosa fa |
 |---|---|
@@ -44,6 +55,8 @@ Next 16 ha API diverse da quelle note: leggere `node_modules/next/dist/docs/` pr
 | `pnpm test` | test unitari |
 | `pnpm test:rules` | test delle regole (avvia da solo l'emulatore Firestore) |
 | `pnpm test:functions` | test delle Functions (emulatori auth, firestore, functions) |
+| `pnpm test:mcp` | test del server MCP (identità, OAuth, tool) sugli emulatori |
+| `pnpm accesso-claude` | abilita o toglie l'accesso a Claude di una persona (`--emulator` oppure `--project colleiano`, `--email`, `--on`/`--off`) |
 | `pnpm test:e2e` | Playwright a 375px sulla build collegata agli emulatori |
 | `pnpm bootstrap:superadmin` | crea il superadmin (`--emulator` oppure `--project colleiano`) |
 | `pnpm lint` / `pnpm typecheck` | controlli |

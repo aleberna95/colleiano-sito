@@ -1,6 +1,6 @@
 # Stato del lavoro
 
-> Aggiornato: 22/10/2026. Specifica: `docs/SPEC.md`. Convenzioni e comandi: `CLAUDE.md`.
+> Aggiornato: 28/11/2026. Specifica: `docs/SPEC.md`. Convenzioni e comandi: `CLAUDE.md`.
 
 ## Setup del repo (SPEC 8.0)
 - [x] 1-5. Ramo `sito-2026` (Pages pubblica da lì, colleiano.it ok, confermato da Alessio), `main` ripulito in `legacy-site/`, spec in `docs/SPEC.md`.
@@ -137,6 +137,17 @@ Storico (Fase 1): Fase 1 completa e provata in produzione da Alessio il 22/10/20
 
 - Next 16 tiene montata (nascosta) la pagina precedente: negli e2e usare selettori per ruolo (`getByRole`), che ignorano gli elementi nascosti, invece di `getByLabel`.
 - Regole: `request.auth.token.get("superadmin", false)` invece di `.superadmin`, per non avere errori nei log quando il claim manca.
+
+## Server MCP (ramo `mcp`, 28/11/2026)
+Specifica e esiti fase per fase: `docs/specs/mcp-technical.md`. Fatto sul ramo `mcp` (non su `main`, non in produzione): F0-F1 scritture e letture riusabili con `db` come argomento, F2 ponte d'identità (SDK client con custom token per utente), F3 OAuth/consenso/collegamenti, F4 i 23 tool, F5 documentazione. Tutti i test verdi nel sandbox (unit, rules, functions, mcp); gli e2e sono verdi tranne tre limiti dell'ambiente senza rete (vedi esiti della spec).
+Passi manuali prima di usarlo in produzione (nell'ordine, comandi pronti in "Esito F5" della spec):
+1. IAM: `roles/iam.serviceAccountTokenCreator` all'account di servizio del backend `colleiano-hub` su se stesso e `roles/datastore.user`.
+2. Deploy di regole e Functions **prima** del merge su `main`.
+3. Policy TTL su `scadeAt` per il gruppo di collezioni `voci` (`mcp/log/voci`).
+4. `pnpm accesso-claude --project colleiano --email <email> --on` per Alessio e per Antonio.
+5. In Claude: *Aggiungi connettore personalizzato* → `https://colleiano.it/mcp`, una volta per persona, con il proprio account.
+6. Prova: "Che task sono scaduti?" e un `create_tasks` di prova, poi da annullare dall'app.
+Deciso da Alessio: il rifiuto del consenso dice "Il tuo account non è abilitato a Claude. Chiedi a chi gestisce il gestionale." per tutti.
 
 ## Problemi aperti
 - PC con 8 GB di RAM (spesso <1 GB liberi): test lenti, a volte crash della build. Chiudere programmi pesanti prima di `pnpm test:e2e`.

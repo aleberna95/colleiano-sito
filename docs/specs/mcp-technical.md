@@ -341,7 +341,7 @@ Esito F3: OAuth, consenso e collegamenti fatti. `pnpm check` (lint, typecheck, 7
 - `verificaIdToken` ora restituisce anche `proprietario` (superadmin + claim proprietario). In F3 il registro ha solo `list_feste`: serve a far rispondere `tools/list`, gli altri tool sono F4.
 - Domanda aperta: la pagina di consenso dice "Chiedi ad Alessio" (come da spec) anche per le altre persone; va bene o serve un testo neutro?
 
-Esito F4: 25 tool registrati (`lib/mcp/tools/{contesto,feste,tasks,spese,sito}.ts`): 10 di lettura e 15 di scrittura, come da 4.2, nessuno di cancellazione. `pnpm check` verde (95 unit), `pnpm test:mcp` 30 test su emulatori (8 identità, 6 flusso OAuth, 16 sui tool con superadmin, admin, referente di A, componente di A e referente di B), `pnpm test:rules` e `test:functions` non toccati.
+Esito F4: 23 tool registrati (`lib/mcp/tools/{feste,tasks,spese,sito}.ts` più gli aiuti in `contesto.ts`): 10 di lettura e 13 di scrittura, come da 4.2, nessuno di cancellazione. `pnpm check` verde (95 unit), `pnpm test:mcp` 30 test su emulatori (8 identità, 6 flusso OAuth, 16 sui tool con superadmin, admin, referente di A, componente di A e referente di B), `pnpm test:rules` e `test:functions` non toccati.
 - Helper comuni in `contesto.ts`: festa per slug/id/nome o l'unica non archiviata; persone e commissioni per id o nome (senza maiuscole/accenti, nome di battesimo se unico; ambiguo → `AMBIGUO` con i candidati, assente → `NON_TROVATO` con l'elenco); euro → centesimi con arrotondamento sicuro (1,005 → 101); link assoluti `https://colleiano.it/gestione/f/<slug>/...`; proposte WhatsApp `{ a, link }` (il telefono sta solo nel link).
 - Ogni scrittura controlla prima `lib/permissions.ts` (`creazioneTask`, `assegnabili`, `permessiTask`, `puoInserireSpesa`, `puoDecidereSpesa`, `puoGestireCassa`, `puoModificareProgramma`, `puoModificarePaginaFesta`, `puoModificareSito`) e risponde `NON_PERMESSO: <motivo>` senza tentare; le regole e le Functions restano l'ultima parola (un `permission-denied` diventa comunque `NON_PERMESSO`).
 - `create_tasks`: esito per elemento (creato / errore); componente senza responsabile → `RESPONSABILE_RICHIESTO`; commissione dove non ha ruolo → richiesta con WhatsApp ai referenti (o agli admin). `update_task` raccoglie tutti i campi in un solo `aggiornaTask` dopo aver controllato ognuno; sulle richieste in attesa rimanda a `decide_request`.
@@ -350,3 +350,17 @@ Esito F4: 25 tool registrati (`lib/mcp/tools/{contesto,feste,tasks,spese,sito}.t
 - Storico del task in parole: `descriviStorico` è passato da `components/task-sezioni.tsx` a `lib/tasks.ts` come `descriviStoricoTask` (la pagina lo importa da lì), così lo usano pagina e MCP.
 - Regola 6: `tests/unit/mcp/contesto.test.ts` controlla file per file che nulla sotto `lib/mcp/tools/` importi `lib/server/admin` o `firebase-admin`.
 - Deviazione: i test unitari dei tool stanno in `tests/unit/mcp/` e quelli sugli emulatori in `tests/mcp/tools.test.ts` (non accanto ai file, come già in F3).
+
+Risposta di Alessio alla domanda aperta di F3: il rifiuto del consenso e la pagina "Collegamenti a Claude" dicono ora "Il tuo account non è abilitato a Claude. Chiedi a chi gestisce il gestionale." per tutti (`app/oauth/authorize/decisione/route.ts`, `claude/page.tsx`); il test `tests/mcp/oauth.test.ts` controlla solo "non è abilitato" e resta valido.
+
+Esito F5: verifiche nel sandbox: `pnpm check` (lint, typecheck, 95 unit) verde; `test:rules` 94, `test:functions` 28, `test:mcp` 30 verdi (emulatori senza proxy di sistema); `test:e2e` 9 passati e 4 falliti per limiti dell'ambiente (mappa e modalità festa in `sito.spec` per il contrasto axe sulle pagine pubbliche, offline in `sito.spec`, `spese.spec` che fallisce anche sul codice di prima di F1): da rilanciare su una macchina normale o in CI. `CLAUDE.md` e `docs/STATO.md` hanno la sezione "Server MCP". Non si è toccato né fatto deploy di nulla in produzione, il ramo `main` è intatto.
+Passi manuali per Alessio, nell'ordine (progetto `colleiano`, backend `colleiano-hub`):
+1. IAM: l'account di servizio del backend di solito è `firebase-app-hosting-compute@colleiano.iam.gserviceaccount.com` (verifica con `firebase apphosting:backends:get colleiano-hub --project colleiano`). Poi:
+   `SA=firebase-app-hosting-compute@colleiano.iam.gserviceaccount.com`
+   `gcloud iam service-accounts add-iam-policy-binding $SA --project colleiano --member "serviceAccount:$SA" --role roles/iam.serviceAccountTokenCreator`
+   `gcloud projects add-iam-policy-binding colleiano --member "serviceAccount:$SA" --role roles/datastore.user`
+2. Deploy di regole e Functions prima del merge su `main`: `firebase deploy --only firestore:rules,firestore:indexes,functions --project colleiano`.
+3. TTL: `gcloud firestore fields ttls update scadeAt --collection-group=voci --enable-ttl --project colleiano`.
+4. `pnpm accesso-claude --project colleiano --email <email> --on` per Alessio e per Antonio.
+5. In Claude: *Aggiungi connettore personalizzato* → `https://colleiano.it/mcp`, una volta ciascuno con il proprio account.
+6. Prova: "Che task sono scaduti?" e un `create_tasks` di prova, poi da annullare dall'app.

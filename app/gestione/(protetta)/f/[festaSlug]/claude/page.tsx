@@ -93,7 +93,7 @@ function Collegamenti() {
     <>
       <TitoloPagina titolo="Collegamenti a Claude" indietro={`/gestione/f/${festa.slug}/altro`} />
       {!profilo?.accessoClaude ? (
-        <Avviso tipo="errore">Il tuo account non è abilitato a Claude. Chiedi ad Alessio.</Avviso>
+        <Avviso tipo="errore">Il tuo account non è abilitato a Claude. Chiedi a chi gestisce il gestionale.</Avviso>
       ) : (
         <>
           {errore && <Avviso tipo="errore">{errore}</Avviso>}

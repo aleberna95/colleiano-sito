@@ -37,7 +37,7 @@ export async function POST(req: Request): Promise<Response> {
   }
   const stato = await statoAccesso(uid);
   if (!stato.attivo || !stato.accessoClaude) {
-    return json(403, { errore: "Il tuo account non è abilitato a Claude. Chiedi ad Alessio." });
+    return json(403, { errore: "Il tuo account non è abilitato a Claude. Chiedi a chi gestisce il gestionale." });
   }
   return json(200, { redirect: await approveRedirect(uid, check.client, check.params) });
 }
