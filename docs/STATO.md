@@ -155,6 +155,9 @@ Fatto sul ramo `mcp-profili`: profili `completo` (23 tool) e `task` (12 tool: ta
 2. Per ogni admin: `pnpm accesso-claude --project colleiano --email <email admin> --on --profilo task`, poi l'admin collega Claude da `https://colleiano.it/mcp` con il suo account.
 Nota: il comando del passo 4 di "Server MCP" qui sopra ora richiede `--profilo`.
 
+### Guida collegamento Claude (05/12/2026)
+Fatto sul ramo `mcp-profili`: la pagina "Collegamenti a Claude" mostra l'indirizzo `https://colleiano.it/mcp` con "Copia indirizzo", cosa si può fare in base al profilo e due guide (Claude, Claude Code); sotto, l'elenco dei collegamenti. Componenti in `components/claude-guida.tsx`, spec `docs/specs/mcp-guida-collegamento.md`. Solo UI: nessun deploy di regole o Function.
+
 ## Problemi aperti
 - PC con 8 GB di RAM (spesso <1 GB liberi): test lenti, a volte crash della build. Chiudere programmi pesanti prima di `pnpm test:e2e`.
 - `gh` in `C:\Program Files\GitHub CLI\gh.exe`, non ancora nel PATH del terminale di VS Code (riavviare il PC).

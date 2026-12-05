@@ -5,6 +5,8 @@ import { Link2Off } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { ConfermaAzione, TitoloPagina } from "@/components/comuni";
 import { Avviso, Caricamento } from "@/components/stato";
+import { CardIndirizzo, CosaPuoiFare, GuideCollegamento } from "@/components/claude-guida";
+import { profiloDa } from "@/lib/mcp/profili";
 import { useUtente } from "@/lib/auth-context";
 import { useFesta } from "@/lib/festa-context";
 import { formatQuando } from "@/lib/format";
@@ -22,7 +24,7 @@ export default function CollegamentiClaudePage() {
 
 function Collegamenti() {
   const { festa } = useFesta();
-  const { user, profilo } = useUtente();
+  const { user, profilo, superadmin } = useUtente();
   const [elenco, setElenco] = useState<Elenco>();
   const [errore, setErrore] = useState<string>();
 
@@ -96,6 +98,10 @@ function Collegamenti() {
         <Avviso tipo="errore">Il tuo account non è abilitato a Claude. Chiedi a chi gestisce il gestionale.</Avviso>
       ) : (
         <>
+          <CardIndirizzo />
+          <CosaPuoiFare profilo={profiloDa({ profiloClaude: profilo.profiloClaude, superadmin })} />
+          <GuideCollegamento />
+          <h2 className="font-heading text-xl text-colleiano-forest">I tuoi collegamenti</h2>
           {errore && <Avviso tipo="errore">{errore}</Avviso>}
           {!elenco && !errore && <Caricamento />}
           {elenco && (
@@ -104,9 +110,7 @@ function Collegamenti() {
                 {elenco.miei.length ? (
                   <ul className="divide-y">{elenco.miei.map(riga)}</ul>
                 ) : (
-                  <p>
-                    Nessun collegamento. Per collegare Claude aggiungi un connettore personalizzato con l&apos;indirizzo <strong>https://colleiano.it/mcp</strong>.
-                  </p>
+                  <p>Nessun collegamento ancora. Segui una delle guide qui sopra.</p>
                 )}
               </CardContent>
             </Card>
