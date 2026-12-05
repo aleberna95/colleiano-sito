@@ -13,10 +13,14 @@ vi.mock("@/lib/server/admin", () => ({
     const u = fake.store.get(`users/${uid}`) as
       | { attivo?: boolean; accessoClaude?: boolean; nomeVisualizzato?: string; profiloClaude?: string; superadmin?: boolean }
       | undefined;
-    const { profiloDa } = await import("@/lib/mcp/profili");
+    const { accessoDa, profiloDa } = await import("@/lib/mcp/profili");
+    // Come il vero statoAccesso: admin attivo di una festa = documento `feste/<id>/membri/<uid>` nello store finto.
+    const adminDiUnaFesta = [...fake.store.entries()].some(
+      ([k, v]) => /^feste\/[^/]+\/membri\/[^/]+$/.test(k) && k.endsWith(`/${uid}`) && v.attivo === true && v.ruoloFesta === "admin",
+    );
     return {
       attivo: u?.attivo === true,
-      accessoClaude: u?.accessoClaude === true,
+      accessoClaude: accessoDa(u, adminDiUnaFesta),
       profiloClaude: profiloDa(u),
       nomeVisualizzato: u?.nomeVisualizzato ?? "",
     };
@@ -253,6 +257,24 @@ describe("POST /mcp", () => {
       // Nessuna voce di log del tool: la callback non è mai partita.
       const voci = [...fake.store.entries()].filter(([k]) => k.startsWith("mcp/log/voci/"));
       expect(voci.some(([, v]) => v.tool === "decide_spese")).toBe(false);
+    });
+
+    it("admin di una festa senza `accessoClaude`: si collega e vede i 12 tool del profilo task", async () => {
+      fake.store.set("users/persona1", { attivo: true, nomeVisualizzato: "Persona" });
+      fake.store.set("feste/f1/membri/persona1", { uid: "persona1", attivo: true, ruoloFesta: "admin" });
+      expect(await elenca(await token())).toEqual(TASK12);
+    });
+
+    it("admin con `accessoClaude: false`: rifiutato (anche chi era già collegato)", async () => {
+      fake.store.set("users/persona1", { attivo: true, nomeVisualizzato: "Persona" });
+      fake.store.set("feste/f1/membri/persona1", { uid: "persona1", attivo: true, ruoloFesta: "admin" });
+      const tok = await token();
+      fake.store.set("users/persona1", { attivo: true, accessoClaude: false, nomeVisualizzato: "Persona" });
+      const body = await readRpc(await post(
+        { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "list_feste", arguments: {} } },
+        { authorization: `Bearer ${tok}` },
+      ));
+      expect(body.result.content[0].text).toContain("ACCESSO_REVOCATO");
     });
 
     it("profilo completo: tools/list ha 23 tool", async () => {

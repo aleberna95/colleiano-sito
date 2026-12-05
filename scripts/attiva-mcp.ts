@@ -1,22 +1,13 @@
 // Mette in produzione il server MCP in un colpo solo (vedi docs/specs/mcp-technical.md, Esito F5).
 // Uso, dalla root della repo, sul ramo `mcp` aggiornato:
-//   pnpm attiva-mcp --email tua@email --email altra@email
-// Le email si passano solo da riga di comando: mai nel repo (è pubblico).
+//   pnpm attiva-mcp
+// L'accesso a Claude è automatico (superadmin e admin delle feste): niente email da passare.
 // Serve essere loggati: `gcloud auth login`, `gcloud auth application-default login`, `pnpm exec firebase login`.
 import { spawnSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 
 const PROGETTO = "colleiano";
 const SA = `firebase-app-hosting-compute@${PROGETTO}.iam.gserviceaccount.com`;
-
-const args = process.argv.slice(2);
-const email = args.flatMap((a, i) =>
-  a === "--email" && args[i + 1] ? [args[i + 1]] : [],
-);
-if (email.length === 0) {
-  console.error("Passa almeno una --email (le persone da abilitare a Claude).");
-  process.exit(1);
-}
 
 function esegui(passo: string, comando: string) {
   console.log(
@@ -85,11 +76,9 @@ esegui(
   "Scadenza automatica dei log",
   `gcloud firestore fields ttls update scadeAt --collection-group=voci --enable-ttl --project ${PROGETTO} --quiet`,
 );
-for (const e of email)
-  esegui(
-    "Accesso a Claude",
-    `pnpm accesso-claude --project ${PROGETTO} --email ${e} --on --profilo completo`,
-  );
+// Accesso a Claude: nessun comando. Il superadmin ha il profilo completo in automatico
+// (gli admin delle feste il profilo task); `pnpm accesso-claude` serve solo per le eccezioni.
+console.log("\nAccesso a Claude: automatico per superadmin e admin delle feste, niente da lanciare.");
 
 async function finale() {
   const rl = createInterface({ input: process.stdin, output: process.stdout });

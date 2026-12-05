@@ -365,5 +365,8 @@ Passi manuali per Alessio, nell'ordine (progetto `colleiano`, backend `colleiano
 5. In Claude: *Aggiungi connettore personalizzato* → `https://colleiano.it/mcp`, una volta ciascuno con il proprio account.
 6. Prova: "Che task sono scaduti?" e un `create_tasks` di prova, poi da annullare dall'app.
 
+## Accesso automatico (05/12/2026)
+Dal 05/12/2026 l'accesso a Claude è automatico per superadmin e admin attivi di una festa (`accessoClaude` assente); `true`/`false` restano come eccezioni, `--auto` dello script le rimuove. Il passo 4 e le abilitazioni per persona qui sopra non servono più. Vedi `docs/specs/mcp-accesso-automatico-admin.md`.
+
 ## Profili (05/12/2026)
 Ogni persona abilitata ha un profilo (`completo` o `task`) che decide quali tool il server MCP registra. Dettagli e regole: `docs/specs/mcp-profili.md`.

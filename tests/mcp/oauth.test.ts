@@ -108,7 +108,7 @@ describe("flusso OAuth + MCP con gli emulatori", () => {
     expect(JSON.stringify(voci)).not.toContain("Festa di prova");
   });
 
-  it("senza `accessoClaude` il consenso è 403 e nessun codice viene creato", async () => {
+  it("persona non admin senza `accessoClaude`: il consenso è 403 e nessun codice viene creato", async () => {
     const res = await decidi("consenti", await idToken(bruno.email));
     expect(res.status).toBe(403);
     expect(((await res.json()) as { errore: string }).errore).toContain("non è abilitato");

@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setLogLevel } from "firebase/firestore";
+import { FieldValue } from "firebase-admin/firestore";
 import { chiudiClient, client, account, admin, svuota } from "../functions/setup";
 import { chiudiSessioni, sessionePer, sessioniAperte, type Sessione } from "@/lib/mcp/identita";
 import { creaCommissione } from "@/lib/scritture/commissioni";
@@ -123,6 +124,18 @@ describe("il server entra come l'utente (SPEC MCP, F2.4)", () => {
 
     await admin().db.doc(`users/${nuova.uid}`).update({ accessoClaude: true, attivo: false });
     await expect(sessionePer(nuova.uid)).rejects.toMatchObject({ codice: "ACCESSO_REVOCATO" });
+  });
+
+  it("6-bis. accesso automatico: admin di una festa senza `accessoClaude` entra, con `false` no, un membro non admin no", async () => {
+    await admin().db.doc(`users/${anna.uid}`).update({ accessoClaude: FieldValue.delete() });
+    await admin().db.doc(`users/${rita.uid}`).update({ accessoClaude: FieldValue.delete() });
+    await chiudiSessioni();
+    await expect(sessionePer(anna.uid)).resolves.toBeTruthy(); // admin, campo assente: automatico
+
+    await admin().db.doc(`users/${anna.uid}`).update({ accessoClaude: false }); // blocco esplicito
+    await expect(sessionePer(anna.uid)).rejects.toMatchObject({ codice: "ACCESSO_REVOCATO" });
+
+    await expect(sessionePer(rita.uid)).rejects.toMatchObject({ codice: "ACCESSO_REVOCATO" }); // membro, campo assente
   });
 
   it("7. festa archiviata: un admin non superadmin non scrive, il superadmin sì", async () => {

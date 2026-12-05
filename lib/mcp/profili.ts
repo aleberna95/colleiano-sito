@@ -9,6 +9,13 @@ export const TOOL_PROFILO_TASK: readonly string[] = [
   "list_spese", "get_cassa",
 ];
 
+/** Accesso a Claude: esplicito (true/false) vince; assente = automatico per superadmin e admin di una festa. */
+export function accessoDa(d: { accessoClaude?: unknown; superadmin?: unknown } | undefined, adminDiUnaFesta: boolean): boolean {
+  if (d?.accessoClaude === true) return true;
+  if (d?.accessoClaude === false) return false;
+  return d?.superadmin === true || adminDiUnaFesta;
+}
+
 /** Profilo effettivo dal profilo `users/{uid}`. Campo assente o non valido: completo per il superadmin, task per gli altri. */
 export function profiloDa(d: { profiloClaude?: unknown; superadmin?: unknown } | undefined): ProfiloClaude {
   if (d?.profiloClaude === "completo" || d?.profiloClaude === "task") return d.profiloClaude;

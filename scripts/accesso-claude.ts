@@ -1,15 +1,21 @@
 /**
- * Abilita o toglie l'accesso a Claude (server MCP) a una persona. Idempotente.
+ * Eccezioni all'accesso a Claude (server MCP). Idempotente.
+ * Regola di base (automatica): superadmin e admin attivi di una festa hanno accesso, senza lanciare nulla.
+ * Questo script serve solo per le eccezioni: --on (accesso esplicito, es. un membro non admin),
+ * --off (blocco esplicito, anche se admin), --auto (torna alla regola automatica).
  *
  * Emulatore:   pnpm accesso-claude --emulator --email <email> --on --profilo completo|task
  * Produzione:  pnpm accesso-claude --project colleiano --email <email> --on --profilo task
  *              pnpm accesso-claude --project colleiano --email <email> --off
+ *              pnpm accesso-claude --project colleiano --email <email> --auto
  *
  * Con --on serve --profilo: "completo" (tutti i tool) o "task" (task e assegnazioni, spese in sola lettura).
  * Per cambiare profilo basta rilanciare --on con il profilo nuovo (vale dalla richiesta successiva, nessuna revoca).
  *              (credenziali via Application Default Credentials, mai nel repo)
  *
- * Con --off revoca anche i collegamenti a Claude di quella persona (grant e token OAuth).
+ * Con --auto rimuove accessoClaude e profiloClaude (torna alla regola automatica) senza revocare nulla;
+ * non si combina con --on/--off e vieta --profilo.
+ * Con --off scrive il blocco esplicito e revoca anche i collegamenti a Claude di quella persona (grant e token OAuth).
  * Stampa solo "fatto" e l'inizio dell'uid: niente email né altri dati.
  */
 import { parseArgs } from "node:util";
@@ -24,6 +30,7 @@ const { values } = parseArgs({
     emulator: { type: "boolean", default: false },
     on: { type: "boolean", default: false },
     off: { type: "boolean", default: false },
+    auto: { type: "boolean", default: false },
     profilo: { type: "string" },
   },
 });
@@ -34,11 +41,11 @@ function esci(messaggio: string): never {
 }
 
 if (!values.email) esci("serve --email");
-if (values.on === values.off) esci("scegli --on oppure --off");
+if ([values.on, values.off, values.auto].filter(Boolean).length !== 1) esci("scegli una sola opzione tra --on, --off e --auto");
 if (values.on && values.profilo !== "completo" && values.profilo !== "task") {
   esci("con --on serve --profilo completo oppure --profilo task");
 }
-if (values.off && values.profilo !== undefined) esci("--profilo si usa solo con --on");
+if (!values.on && values.profilo !== undefined) esci("--profilo si usa solo con --on");
 
 let projectId: string;
 if (values.emulator) {
@@ -58,8 +65,9 @@ async function main() {
   if (!(await profilo.get()).exists) esci("questa persona non ha un profilo nel gestionale");
 
   await profilo.update({
-    accessoClaude: values.on === true,
-    ...(values.on ? { profiloClaude: values.profilo } : {}),
+    ...(values.auto
+      ? { accessoClaude: FieldValue.delete(), profiloClaude: FieldValue.delete() }
+      : { accessoClaude: values.on === true, ...(values.on ? { profiloClaude: values.profilo } : {}) }),
     updatedAt: FieldValue.serverTimestamp(),
     updatedBy: "accesso-claude",
   });
@@ -76,7 +84,7 @@ async function main() {
     }
   }
 
-  console.log(values.on ? `fatto (${uid.slice(0, 6)}, profilo ${values.profilo})` : `fatto (${uid.slice(0, 6)})`);
+  console.log(values.auto ? `fatto (${uid.slice(0, 6)}, automatico)` : values.on ? `fatto (${uid.slice(0, 6)}, profilo ${values.profilo})` : `fatto (${uid.slice(0, 6)})`);
 }
 
 main().catch((err) => {

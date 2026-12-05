@@ -158,6 +158,9 @@ Nota: il comando del passo 4 di "Server MCP" qui sopra ora richiede `--profilo`.
 ### Guida collegamento Claude (05/12/2026)
 Fatto sul ramo `mcp-profili`: la pagina "Collegamenti a Claude" mostra l'indirizzo `https://colleiano.it/mcp` con "Copia indirizzo", cosa si può fare in base al profilo e due guide (Claude, Claude Code); sotto, l'elenco dei collegamenti. Componenti in `components/claude-guida.tsx`, spec `docs/specs/mcp-guida-collegamento.md`. Solo UI: nessun deploy di regole o Function.
 
+### Accesso automatico a Claude per gli admin (05/12/2026)
+Fatto sul ramo `mcp-profili`: chi è admin attivo di una festa ha l'accesso a Claude (profilo `task`), il superadmin il profilo `completo`, senza lanciare `accesso-claude`. `accessoClaude` ha tre stati (`true` eccezione, `false` blocco, assente automatico); lo script ha il nuovo `--auto`. Dopo il deploy nessun comando da lanciare per gli admin. Spec: `docs/specs/mcp-accesso-automatico-admin.md`. Nessun cambio di regole Firestore né di indici.
+
 ## Problemi aperti
 - PC con 8 GB di RAM (spesso <1 GB liberi): test lenti, a volte crash della build. Chiudere programmi pesanti prima di `pnpm test:e2e`.
 - `gh` in `C:\Program Files\GitHub CLI\gh.exe`, non ancora nel PATH del terminale di VS Code (riavviare il PC).

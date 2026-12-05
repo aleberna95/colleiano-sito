@@ -14,7 +14,7 @@ export const userSchema = auditSchema.extend({
   attivo: z.boolean(),
   devoCambiarePassword: z.boolean(),
   ultimaFestaId: z.string().optional(),
-  /** Può collegare Claude (server MCP). Lo scrive solo l'Admin SDK: `pnpm accesso-claude`. */
+  /** Accesso a Claude (server MCP), tre stati: true = eccezione esplicita, false = bloccato anche se admin, assente = automatico (superadmin e admin di una festa). Lo scrive solo l'Admin SDK: `pnpm accesso-claude`. */
   accessoClaude: z.boolean().optional(),
   /** Quali tool vede su Claude: "completo" o "task". Assente: completo per il superadmin, task per gli altri. Lo scrive solo `pnpm accesso-claude`. */
   profiloClaude: z.enum(["completo", "task"]).optional(),

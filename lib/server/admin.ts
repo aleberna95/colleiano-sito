@@ -1,5 +1,5 @@
 import "server-only";
-import { profiloDa, type ProfiloClaude } from "@/lib/mcp/profili";
+import { accessoDa, profiloDa, type ProfiloClaude } from "@/lib/mcp/profili";
 import { getApps, initializeApp, type App } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
@@ -7,7 +7,7 @@ import { PROGETTO_EMULATORI } from "@/lib/firebase-config";
 
 // L'UNICO modulo che usa l'Admin SDK nell'app Next (SPEC MCP, regola 6).
 // Serve solo a: OAuth (codici, grant, token), verificare l'ID token alla pagina di consenso,
-// leggere `users/{uid}`, creare il custom token, log e rate limit del server MCP.
+// leggere `users/{uid}`, leggere i propri `membri` (collection group per uid) per l'accesso automatico a Claude, creare il custom token, log e rate limit del server MCP.
 // Mai per leggere o scrivere i dati della festa: quelli passano dall'SDK client con i permessi dell'utente.
 
 const NOME_APP = "colleiano-mcp-admin";
@@ -30,12 +30,22 @@ export async function verificaIdToken(idToken: string): Promise<{ uid: string; p
 
 export type StatoAccesso = { attivo: boolean; accessoClaude: boolean; profiloClaude: ProfiloClaude; nomeVisualizzato: string };
 
-/** Profilo `users/{uid}`: l'account è attivo e abilitato a Claude? Senza profilo: no. */
+/**
+ * Profilo `users/{uid}`: l'account è attivo e abilitato a Claude? Senza profilo: no.
+ * `accessoClaude` esplicito (true/false) vince; assente = automatico per superadmin e admin attivi di una festa.
+ */
 export async function statoAccesso(uid: string): Promise<StatoAccesso> {
-  const d = (await getFirestore(app()).doc(`users/${uid}`).get()).data();
+  const db = getFirestore(app());
+  const d = (await db.doc(`users/${uid}`).get()).data();
+  // La query serve solo quando la regola automatica decide (campo assente e non superadmin).
+  let adminDiUnaFesta = false;
+  if (typeof d?.accessoClaude !== "boolean" && d?.superadmin !== true) {
+    const snap = await db.collectionGroup("membri").where("uid", "==", uid).get();
+    adminDiUnaFesta = snap.docs.some((x) => x.get("attivo") === true && x.get("ruoloFesta") === "admin");
+  }
   return {
     attivo: d?.attivo === true,
-    accessoClaude: d?.accessoClaude === true,
+    accessoClaude: accessoDa(d, adminDiUnaFesta),
     profiloClaude: profiloDa(d),
     nomeVisualizzato: typeof d?.nomeVisualizzato === "string" ? d.nomeVisualizzato : "",
   };

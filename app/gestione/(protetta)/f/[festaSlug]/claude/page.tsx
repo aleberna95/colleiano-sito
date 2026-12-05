@@ -6,7 +6,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ConfermaAzione, TitoloPagina } from "@/components/comuni";
 import { Avviso, Caricamento } from "@/components/stato";
 import { CardIndirizzo, CosaPuoiFare, GuideCollegamento } from "@/components/claude-guida";
-import { profiloDa } from "@/lib/mcp/profili";
+import { accessoDa, profiloDa } from "@/lib/mcp/profili";
+import { isAdmin } from "@/lib/permissions";
 import { useUtente } from "@/lib/auth-context";
 import { useFesta } from "@/lib/festa-context";
 import { formatQuando } from "@/lib/format";
@@ -23,7 +24,7 @@ export default function CollegamentiClaudePage() {
 }
 
 function Collegamenti() {
-  const { festa } = useFesta();
+  const { festa, io } = useFesta();
   const { user, profilo, superadmin } = useUtente();
   const [elenco, setElenco] = useState<Elenco>();
   const [errore, setErrore] = useState<string>();
@@ -43,7 +44,7 @@ function Collegamenti() {
 
   // `versione` cambia dopo uno scollegamento: l'elenco si ricarica.
   const [versione, setVersione] = useState(0);
-  const accesso = profilo?.accessoClaude === true;
+  const accesso = !!profilo && accessoDa({ ...profilo, superadmin }, isAdmin(io));
 
   useEffect(() => {
     if (!accesso) return;
@@ -94,8 +95,8 @@ function Collegamenti() {
   return (
     <>
       <TitoloPagina titolo="Collegamenti a Claude" indietro={`/gestione/f/${festa.slug}/altro`} />
-      {!profilo?.accessoClaude ? (
-        <Avviso tipo="errore">Il tuo account non è abilitato a Claude. Chiedi a chi gestisce il gestionale.</Avviso>
+      {!profilo || !accesso ? (
+        <Avviso tipo="errore">Claude è disponibile per gli admin della festa. Se ti serve, chiedi a chi gestisce il gestionale.</Avviso>
       ) : (
         <>
           <CardIndirizzo />

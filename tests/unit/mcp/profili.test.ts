@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-const { PROFILI_CLAUDE, TOOL_PROFILO_TASK, profiloDa } = await import("@/lib/mcp/profili");
+const { PROFILI_CLAUDE, TOOL_PROFILO_TASK, accessoDa, profiloDa } = await import("@/lib/mcp/profili");
 const { ALL_TOOLS, toolsPerProfilo } = await import("@/lib/mcp/tools/registry");
 
 const TASK_ATTESI = [
@@ -13,6 +13,24 @@ const ESCLUSI = [
   "create_spesa", "decide_spese", "register_entrata", "list_programma", "get_sito", "upsert_evento",
   "publish_avviso", "set_avviso_visibile", "set_modalita_festa", "update_pagina_festa", "update_testi_sito",
 ];
+
+describe("accessoDa", () => {
+  it("true esplicito: accesso anche senza ruoli", () => {
+    expect(accessoDa({ accessoClaude: true }, false)).toBe(true);
+  });
+  it("false esplicito batte superadmin e admin", () => {
+    expect(accessoDa({ accessoClaude: false, superadmin: true }, true)).toBe(false);
+    expect(accessoDa({ accessoClaude: false }, true)).toBe(false);
+  });
+  it("assente: automatico per superadmin e admin di una festa", () => {
+    expect(accessoDa({ superadmin: true }, false)).toBe(true);
+    expect(accessoDa({}, true)).toBe(true);
+  });
+  it("assente senza ruoli, o profilo mancante: nessun accesso", () => {
+    expect(accessoDa({}, false)).toBe(false);
+    expect(accessoDa(undefined, false)).toBe(false);
+  });
+});
 
 describe("profiloDa", () => {
   it("il campo esplicito vince sul superadmin", () => {
