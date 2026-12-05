@@ -10,8 +10,16 @@ vi.mock("firebase-admin/firestore", () => ({ Timestamp: fake.Timestamp, FieldVal
 vi.mock("@/lib/server/admin", () => ({
   adminDb: () => fake.db,
   statoAccesso: async (uid: string) => {
-    const u = fake.store.get(`users/${uid}`) as { attivo?: boolean; accessoClaude?: boolean; nomeVisualizzato?: string } | undefined;
-    return { attivo: u?.attivo === true, accessoClaude: u?.accessoClaude === true, nomeVisualizzato: u?.nomeVisualizzato ?? "" };
+    const u = fake.store.get(`users/${uid}`) as
+      | { attivo?: boolean; accessoClaude?: boolean; nomeVisualizzato?: string; profiloClaude?: string; superadmin?: boolean }
+      | undefined;
+    const { profiloDa } = await import("@/lib/mcp/profili");
+    return {
+      attivo: u?.attivo === true,
+      accessoClaude: u?.accessoClaude === true,
+      profiloClaude: profiloDa(u),
+      nomeVisualizzato: u?.nomeVisualizzato ?? "",
+    };
   },
   verificaIdToken: async () => ({ uid: "persona1", proprietario: false }),
   creaCustomToken: async () => "custom",
@@ -213,6 +221,52 @@ describe("POST /mcp", () => {
     // Solo uid abbreviato, tool, esito, durata, data: nient'altro.
     expect(Object.keys(voci[0]![1]).sort()).toEqual(["at", "esito", "ms", "scadeAt", "tool", "uid"]);
     expect(voci[0]![1]).toMatchObject({ uid: "person", tool: "list_feste", esito: "ACCESSO_REVOCATO" });
+  });
+
+  describe("profili", () => {
+    const TASK12 = [
+      "add_comment", "create_tasks", "decide_request", "get_cassa", "get_festa_overview", "get_task",
+      "list_commissioni", "list_feste", "list_persone", "list_spese", "list_tasks", "update_task",
+    ];
+    const utente = (extra: Record<string, unknown>) =>
+      fake.store.set("users/persona1", { attivo: true, accessoClaude: true, nomeVisualizzato: "Persona", ...extra });
+    const elenca = async (tok: string): Promise<string[]> =>
+      (await readRpc(await post(rpc, { authorization: `Bearer ${tok}` }))).result.tools.map((t: any) => t.name).sort();
+    const token = async () => ((await exchange(await getCode())).body as any).access_token as string;
+
+    it("profilo task: tools/list ha esattamente i 12 tool", async () => {
+      utente({ profiloClaude: "task" });
+      expect(await elenca(await token())).toEqual(TASK12);
+    });
+
+    it("profilo task: tools/call di un tool escluso fallisce e non viene eseguito", async () => {
+      utente({ profiloClaude: "task" });
+      const tok = await token();
+      const r = await post(
+        { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "decide_spese", arguments: {} } },
+        { authorization: `Bearer ${tok}` },
+      );
+      const body = await readRpc(r);
+      // Tool non registrato: l'SDK 2.4.0 risponde con un errore JSON-RPC -32602 "Tool ... not found".
+      expect(body.error).toMatchObject({ code: -32602, message: "Tool decide_spese not found" });
+      expect(JSON.stringify(body)).not.toContain("confirmationRequired");
+      // Nessuna voce di log del tool: la callback non è mai partita.
+      const voci = [...fake.store.entries()].filter(([k]) => k.startsWith("mcp/log/voci/"));
+      expect(voci.some(([, v]) => v.tool === "decide_spese")).toBe(false);
+    });
+
+    it("profilo completo: tools/list ha 23 tool", async () => {
+      utente({ profiloClaude: "completo" });
+      expect(await elenca(await token())).toHaveLength(23);
+    });
+
+    it("cambio di profilo tra due richieste: vale subito", async () => {
+      utente({ profiloClaude: "completo" });
+      const tok = await token();
+      expect(await elenca(tok)).toHaveLength(23);
+      utente({ profiloClaude: "task" });
+      expect(await elenca(tok)).toEqual(TASK12);
+    });
   });
 
   it("quota giornaliera per persona", async () => {

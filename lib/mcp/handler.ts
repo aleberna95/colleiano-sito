@@ -1,12 +1,14 @@
 import "server-only";
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { adminDb } from "@/lib/server/admin";
+import { adminDb, statoAccesso } from "@/lib/server/admin";
 import { SCOPE_COLLEIANO, SCOPE_OFFLINE } from "./constants";
 import { BASE_URL, EMULATOR, URLS } from "./config";
 import { nowMs, ts } from "./oauth/store";
 import { hashToken, isOpaque, shortId } from "./oauth/tokens";
 import { checkBurst, consumeDaily } from "./rate-limit";
+import { type ProfiloClaude } from "./profili";
 import { buildServer } from "./server";
+import { toolsPerProfilo } from "./tools/registry";
 
 const BASE_HOST = new URL(BASE_URL).host;
 /** I browser non devono chiamare questo endpoint (DNS rebinding). Solo MCP Inspector, solo in locale. */
@@ -70,9 +72,9 @@ async function touchGrant(v: VerifiedToken): Promise<void> {
 
 const mcp = createMcpHandler(
   (ctx) => {
-    const extra = ctx.authInfo?.extra as { uid?: string; grantId?: string } | undefined;
-    if (!extra?.uid || !extra.grantId) throw new Error("mcp: missing auth context"); // mai: il controllo viene prima
-    return buildServer({ uid: extra.uid, grantId: extra.grantId });
+    const extra = ctx.authInfo?.extra as { uid?: string; grantId?: string; profilo?: ProfiloClaude } | undefined;
+    if (!extra?.uid || !extra.grantId || !extra.profilo) throw new Error("mcp: missing auth context"); // mai: il controllo viene prima
+    return buildServer({ uid: extra.uid, grantId: extra.grantId, profilo: extra.profilo }, toolsPerProfilo(extra.profilo));
   },
   {
     legacy: "stateless",
@@ -133,6 +135,8 @@ export async function handleMcpRequest(req: Request): Promise<Response> {
     return json(429, { error: "rate_limited", error_description: "Daily limit reached. Try again tomorrow." }, { "Retry-After": "3600" });
   }
   await touchGrant(auth);
+  // Il profilo si rilegge a ogni richiesta (server stateless): un cambio vale dalla richiesta successiva.
+  const { profiloClaude } = await statoAccesso(auth.uid);
 
   try {
     return await mcp.fetch(req, {
@@ -141,7 +145,7 @@ export async function handleMcpRequest(req: Request): Promise<Response> {
         token,
         clientId: auth.clientId,
         scopes: auth.scopes,
-        extra: { uid: auth.uid, grantId: auth.grantId },
+        extra: { uid: auth.uid, grantId: auth.grantId, profilo: profiloClaude },
       },
     });
   } catch {

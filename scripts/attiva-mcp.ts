@@ -88,7 +88,7 @@ esegui(
 for (const e of email)
   esegui(
     "Accesso a Claude",
-    `pnpm accesso-claude --project ${PROGETTO} --email ${e} --on`,
+    `pnpm accesso-claude --project ${PROGETTO} --email ${e} --on --profilo completo`,
   );
 
 async function finale() {

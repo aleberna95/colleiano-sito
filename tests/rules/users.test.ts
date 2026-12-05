@@ -116,6 +116,12 @@ describe("users: accesso a Claude", () => {
     await assertFails(setDoc(doc(mario(), "users/nuovo"), profilo("nuovo", { accessoClaude: true })));
   });
 
+  it("nessuno si scrive profiloClaude da solo (né creando il profilo con il campo)", async () => {
+    const base = { devoCambiarePassword: false, updatedAt: serverTimestamp(), updatedBy: "mario" };
+    await assertFails(updateDoc(doc(mario(), "users/mario"), { ...base, profiloClaude: "completo" }));
+    await assertFails(setDoc(doc(mario(), "users/nuovo"), profilo("nuovo", { profiloClaude: "completo" })));
+  });
+
   it("chi è già abilitato non cambia il campo, ma può continuare a fare le sue cose", async () => {
     await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "users/mario"), { accessoClaude: true }));
     const ref = doc(mario(), "users/mario");

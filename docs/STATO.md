@@ -1,6 +1,6 @@
 # Stato del lavoro
 
-> Aggiornato: 28/11/2026. Specifica: `docs/SPEC.md`. Convenzioni e comandi: `CLAUDE.md`.
+> Aggiornato: 05/12/2026. Specifica: `docs/SPEC.md`. Convenzioni e comandi: `CLAUDE.md`.
 
 ## Setup del repo (SPEC 8.0)
 - [x] 1-5. Ramo `sito-2026` (Pages pubblica da lì, colleiano.it ok, confermato da Alessio), `main` ripulito in `legacy-site/`, spec in `docs/SPEC.md`.
@@ -144,10 +144,16 @@ Passi manuali prima di usarlo in produzione (nell'ordine, comandi pronti in "Esi
 1. IAM: `roles/iam.serviceAccountTokenCreator` all'account di servizio del backend `colleiano-hub` su se stesso e `roles/datastore.user`.
 2. Deploy di regole e Functions **prima** del merge su `main`.
 3. Policy TTL su `scadeAt` per il gruppo di collezioni `voci` (`mcp/log/voci`).
-4. `pnpm accesso-claude --project colleiano --email <email> --on` per Alessio e per Antonio.
+4. `pnpm accesso-claude --project colleiano --email <email> --on --profilo completo|task` per Alessio e per Antonio.
 5. In Claude: *Aggiungi connettore personalizzato* → `https://colleiano.it/mcp`, una volta per persona, con il proprio account.
 6. Prova: "Che task sono scaduti?" e un `create_tasks` di prova, poi da annullare dall'app.
 Deciso da Alessio: il rifiuto del consenso dice "Il tuo account non è abilitato a Claude. Chiedi a chi gestisce il gestionale." per tutti.
+
+### MCP profili (05/12/2026)
+Fatto sul ramo `mcp-profili`: profili `completo` (23 tool) e `task` (12 tool: task e assegnazioni, spese in sola lettura), campo `users/{uid}.profiloClaude`, `pnpm accesso-claude --on` richiede `--profilo`. Spec: `docs/specs/mcp-profili.md`. Il deploy è solo il push su `main` (nessuna regola o Function da pubblicare). Dopo il deploy, da lanciare da Alessio:
+1. Facoltativo: `pnpm accesso-claude --project colleiano --email <sua email> --on --profilo completo`.
+2. Per ogni admin: `pnpm accesso-claude --project colleiano --email <email admin> --on --profilo task`, poi l'admin collega Claude da `https://colleiano.it/mcp` con il suo account.
+Nota: il comando del passo 4 di "Server MCP" qui sopra ora richiede `--profilo`.
 
 ## Problemi aperti
 - PC con 8 GB di RAM (spesso <1 GB liberi): test lenti, a volte crash della build. Chiudere programmi pesanti prima di `pnpm test:e2e`.

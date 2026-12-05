@@ -364,3 +364,6 @@ Passi manuali per Alessio, nell'ordine (progetto `colleiano`, backend `colleiano
 4. `pnpm accesso-claude --project colleiano --email <email> --on` per Alessio e per Antonio.
 5. In Claude: *Aggiungi connettore personalizzato* → `https://colleiano.it/mcp`, una volta ciascuno con il proprio account.
 6. Prova: "Che task sono scaduti?" e un `create_tasks` di prova, poi da annullare dall'app.
+
+## Profili (05/12/2026)
+Ogni persona abilitata ha un profilo (`completo` o `task`) che decide quali tool il server MCP registra. Dettagli e regole: `docs/specs/mcp-profili.md`.

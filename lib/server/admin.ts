@@ -1,4 +1,5 @@
 import "server-only";
+import { profiloDa, type ProfiloClaude } from "@/lib/mcp/profili";
 import { getApps, initializeApp, type App } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
@@ -27,7 +28,7 @@ export async function verificaIdToken(idToken: string): Promise<{ uid: string; p
   return { uid: t.uid, proprietario: t.superadmin === true && t.proprietario === true };
 }
 
-export type StatoAccesso = { attivo: boolean; accessoClaude: boolean; nomeVisualizzato: string };
+export type StatoAccesso = { attivo: boolean; accessoClaude: boolean; profiloClaude: ProfiloClaude; nomeVisualizzato: string };
 
 /** Profilo `users/{uid}`: l'account è attivo e abilitato a Claude? Senza profilo: no. */
 export async function statoAccesso(uid: string): Promise<StatoAccesso> {
@@ -35,6 +36,7 @@ export async function statoAccesso(uid: string): Promise<StatoAccesso> {
   return {
     attivo: d?.attivo === true,
     accessoClaude: d?.accessoClaude === true,
+    profiloClaude: profiloDa(d),
     nomeVisualizzato: typeof d?.nomeVisualizzato === "string" ? d.nomeVisualizzato : "",
   };
 }

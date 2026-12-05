@@ -4,6 +4,7 @@ import { MCP_SERVER_NAME, MCP_SERVER_VERSION } from "./constants";
 import { ErroreIdentita, sessionePer } from "./identita";
 import { abbrevia, registraChiamata } from "./log";
 import { shortId } from "./oauth/tokens";
+import type { ProfiloClaude } from "./profili";
 import { ALL_TOOLS } from "./tools/registry";
 import type { AssistantTool } from "./tools/types";
 
@@ -24,13 +25,25 @@ export const INSTRUCTIONS =
 export interface McpAuth {
   uid: string;
   grantId: string;
+  profilo: ProfiloClaude;
+}
+
+/** Istruzioni per profilo: quello ristretto dichiara cosa non è disponibile. */
+export function istruzioniPer(profilo: ProfiloClaude): string {
+  if (profilo === "completo") return INSTRUCTIONS;
+  return (
+    INSTRUCTIONS +
+    " This connection is limited to tasks (reading, creating, assigning, updating, deciding requests, commenting) " +
+    "and read-only expenses (list_spese, get_cassa). Recording, approving or refusing expenses, income and every change to the public website " +
+    "are not available here: if the user asks, tell them to do it from the app."
+  );
 }
 
 /** Un'istanza del server per richiesta (stateless): registra i tool, che lavorano con la sessione dell'utente. */
 export function buildServer(auth: McpAuth, tools: AssistantTool[] = ALL_TOOLS): McpServer {
   const server = new McpServer(
     { name: MCP_SERVER_NAME, title: "Colleiano Hub", version: MCP_SERVER_VERSION },
-    { instructions: INSTRUCTIONS },
+    { instructions: istruzioniPer(auth.profilo) },
   );
   for (const tool of tools) {
     const { name, description, inputSchema } = tool.definition;
@@ -67,7 +80,7 @@ export function buildServer(auth: McpAuth, tools: AssistantTool[] = ALL_TOOLS): 
         } finally {
           // Solo nome del tool, uid abbreviato, durata, esito: mai input o output.
           const ms = Date.now() - t0;
-          console.info("[mcp] tool", { tool: name, uid: abbrevia(auth.uid), grant: shortId(auth.grantId), ms, esito });
+          console.info("[mcp] tool", { tool: name, uid: abbrevia(auth.uid), grant: shortId(auth.grantId), ms, esito, profilo: auth.profilo });
           await registraChiamata({ uid: auth.uid, tool: name, esito, ms });
         }
       },

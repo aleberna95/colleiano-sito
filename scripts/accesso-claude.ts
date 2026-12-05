@@ -1,8 +1,12 @@
 /**
  * Abilita o toglie l'accesso a Claude (server MCP) a una persona. Idempotente.
  *
- * Emulatore:   pnpm accesso-claude --emulator --email <email> --on
- * Produzione:  pnpm accesso-claude --project colleiano --email <email> --on|--off
+ * Emulatore:   pnpm accesso-claude --emulator --email <email> --on --profilo completo|task
+ * Produzione:  pnpm accesso-claude --project colleiano --email <email> --on --profilo task
+ *              pnpm accesso-claude --project colleiano --email <email> --off
+ *
+ * Con --on serve --profilo: "completo" (tutti i tool) o "task" (task e assegnazioni, spese in sola lettura).
+ * Per cambiare profilo basta rilanciare --on con il profilo nuovo (vale dalla richiesta successiva, nessuna revoca).
  *              (credenziali via Application Default Credentials, mai nel repo)
  *
  * Con --off revoca anche i collegamenti a Claude di quella persona (grant e token OAuth).
@@ -20,6 +24,7 @@ const { values } = parseArgs({
     emulator: { type: "boolean", default: false },
     on: { type: "boolean", default: false },
     off: { type: "boolean", default: false },
+    profilo: { type: "string" },
   },
 });
 
@@ -30,6 +35,10 @@ function esci(messaggio: string): never {
 
 if (!values.email) esci("serve --email");
 if (values.on === values.off) esci("scegli --on oppure --off");
+if (values.on && values.profilo !== "completo" && values.profilo !== "task") {
+  esci("con --on serve --profilo completo oppure --profilo task");
+}
+if (values.off && values.profilo !== undefined) esci("--profilo si usa solo con --on");
 
 let projectId: string;
 if (values.emulator) {
@@ -48,7 +57,12 @@ async function main() {
   const profilo = db.doc(`users/${uid}`);
   if (!(await profilo.get()).exists) esci("questa persona non ha un profilo nel gestionale");
 
-  await profilo.update({ accessoClaude: values.on === true, updatedAt: FieldValue.serverTimestamp(), updatedBy: "accesso-claude" });
+  await profilo.update({
+    accessoClaude: values.on === true,
+    ...(values.on ? { profiloClaude: values.profilo } : {}),
+    updatedAt: FieldValue.serverTimestamp(),
+    updatedBy: "accesso-claude",
+  });
 
   if (values.off) {
     // Scollega Claude: i grant di questa persona e i token collegati (collezioni chiuse alle regole, solo Admin SDK).
@@ -62,7 +76,7 @@ async function main() {
     }
   }
 
-  console.log(`fatto (${uid.slice(0, 6)})`);
+  console.log(values.on ? `fatto (${uid.slice(0, 6)}, profilo ${values.profilo})` : `fatto (${uid.slice(0, 6)})`);
 }
 
 main().catch((err) => {
