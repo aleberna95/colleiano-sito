@@ -4,6 +4,7 @@ import { collection, collectionGroup, doc, getDoc, getDocs, query, where, type F
 import {
   CONFIG_SITO_VUOTA,
   type AvvisoSito,
+  type Appuntamento,
   type Commento,
   type Commissione,
   type EventoProgramma,
@@ -113,4 +114,15 @@ export async function leggiMappaConfig(db: Firestore, festaId: string): Promise<
 export async function leggiSitoConfig(db: Firestore): Promise<Omit<SitoConfig, "updatedAt" | "updatedBy">> {
   const s = await getDoc(doc(db, "sito", "config"));
   return s.exists() ? (s.data() as SitoConfig) : CONFIG_SITO_VUOTA;
+}
+
+/** Tutti gli appuntamenti dell'agenda, in ordine di inizio (pochi: si filtrano in memoria, SPEC 1.3). */
+export async function leggiAppuntamenti(db: Firestore, festaId: string): Promise<ConId<Appuntamento>[]> {
+  const a = await lista<Appuntamento>(collection(db, "feste", festaId, "appuntamenti"));
+  return a.sort((x, y) => millis(x.inizio) - millis(y.inizio) || x.titolo.localeCompare(y.titolo));
+}
+
+export async function leggiAppuntamento(db: Firestore, festaId: string, id: string): Promise<ConId<Appuntamento> | null> {
+  const s = await getDoc(doc(db, "feste", festaId, "appuntamenti", id));
+  return s.exists() ? { id: s.id, ...(s.data() as Appuntamento) } : null;
 }
