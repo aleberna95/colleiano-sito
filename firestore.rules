@@ -407,6 +407,33 @@ service cloud.firestore {
         allow delete: if isAdmin(f) && scrivibile(f);
       }
 
+      // ---- Agenda interna (docs/specs/calendario-interno.md): mai pubblica ----
+      function appuntamentoValido(d) {
+        return d.keys().hasOnly(["titolo", "tipo", "inizio", "fine", "tuttoIlGiorno", "luogo", "linkCall", "commissioneId",
+               "partecipantiUids", "taskId", "note", "annullato", "createdAt", "createdBy", "updatedAt", "updatedBy"])
+          && d.keys().hasAll(["titolo", "tipo", "inizio", "tuttoIlGiorno", "partecipantiUids", "annullato"])
+          && d.titolo is string && d.titolo.size() >= 1 && d.titolo.size() <= 120
+          && d.tipo in ["riunione", "call", "sopralluogo", "incontro", "scadenza", "altro"]
+          && d.inizio is timestamp
+          && (!("fine" in d) || (d.fine is timestamp && d.fine >= d.inizio))
+          && d.tuttoIlGiorno is bool
+          && optString(d, "luogo", 200)
+          && (!("linkCall" in d) || (d.linkCall is string && d.linkCall.size() <= 1000 && d.linkCall.matches("https://.+")))
+          && (!("commissioneId" in d) || (d.commissioneId is string && commissioneEsiste(d.commissioneId)))
+          && d.partecipantiUids is list && d.partecipantiUids.size() <= 40
+          && (!("taskId" in d) || (d.taskId is string && d.taskId.size() <= 100
+            && exists(/databases/$(database)/documents/feste/$(f)/tasks/$(d.taskId))))
+          && optString(d, "note", 2000)
+          && d.annullato is bool;
+      }
+      match /appuntamenti/{id} {
+        allow read: if isMembro(f) || isSuperadmin();
+        allow create: if isAdmin(f) && scrivibile(f) && auditCreate() && appuntamentoValido(request.resource.data);
+        allow update: if isAdmin(f) && scrivibile(f) && auditUpdate() && appuntamentoValido(request.resource.data)
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["createdAt", "createdBy"]);
+        allow delete: if false;
+      }
+
       // Mappa: immagine (ridotta al caricamento) e punti con coordinate relative 0..1. La curano gli admin.
       function coordinata(v) { return (v is int || v is float) && v >= 0 && v <= 1; }
       function puntoValido(d) {
