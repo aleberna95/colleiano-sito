@@ -76,6 +76,7 @@ export function CardProssimo({
   commissioni,
   puoAvvisare,
   evidenza = true,
+  compatta = false,
 }: {
   a: AppuntamentoConId;
   ora: Date;
@@ -83,6 +84,7 @@ export function CardProssimo({
   commissioni: CommissioneConId[];
   puoAvvisare: boolean;
   evidenza?: boolean;
+  compatta?: boolean;
 }) {
   const comm = commissioni.find((c) => c.id === a.commissioneId);
   const quando = quandoInParole(a, ora);
@@ -92,7 +94,8 @@ export function CardProssimo({
   return (
     <div
       className={cn(
-        "flex flex-col gap-4 rounded-2xl p-5 shadow-md",
+        "flex flex-col gap-4 rounded-2xl shadow-md",
+        compatta ? "p-4" : "p-5",
         evidenza ? "bg-colleiano-forest text-white" : "border bg-white text-colleiano-slate shadow-sm",
       )}
     >
@@ -109,8 +112,8 @@ export function CardProssimo({
             </span>
           )}
         </span>
-        <span className={cn("font-heading text-3xl leading-tight", evidenza ? "text-white" : "text-colleiano-forest")}>{quando}</span>
-        <span className="text-xl font-medium">{a.titolo}</span>
+        <span className={cn("font-heading leading-tight", compatta ? "text-2xl" : "text-3xl", evidenza ? "text-white" : "text-colleiano-forest")}>{quando}</span>
+        <span className={cn("font-medium", compatta ? "text-lg" : "text-xl")}>{a.titolo}</span>
         {(a.luogo || comm) && (
           <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {a.luogo && (
