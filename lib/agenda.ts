@@ -5,6 +5,7 @@ import { FUSO } from "./format";
 import type { ConId } from "./letture";
 import { STATI_APERTI, type Appuntamento, type TimestampLike, type TipoAppuntamento } from "./schemas";
 import type { TaskConId } from "./tasks";
+import { testi } from "./whatsapp";
 
 // Agenda interna (docs/specs/calendario-interno.md §4.4): funzioni pure, tutto in ora italiana.
 
@@ -13,6 +14,9 @@ const inItalia = (d: Date | TimestampLike | number) =>
 const giornoDi = (d: Date | TimestampLike | number) => format(inItalia(d), "yyyy-MM-dd");
 const maiuscola = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const ORA_IN_MS = 3_600_000;
+
+/** Il giorno di oggi ("AAAA-MM-GG", ora italiana) più `n` giorni. */
+export const giornoPiu = (ora: Date, n = 0): string => format(addDays(inItalia(ora), n), "yyyy-MM-dd");
 
 /** "2026-12-11" → mezzogiorno italiano di quel giorno (per formattare senza sorprese col cambio d'ora). */
 const dataDiGiorno = (giorno: string) => {
@@ -298,4 +302,33 @@ export function fileIcs(a: ConId<Appuntamento>, link: string, adesso: Date): str
   if (a.annullato) righe.push("STATUS:CANCELLED");
   righe.push("END:VEVENT", "END:VCALENDAR");
   return righe.map(piega).join("\r\n") + "\r\n";
+}
+
+// ---- Messaggi per il gruppo (testi in lib/whatsapp.ts) ----
+
+type PerMessaggio = Pick<Appuntamento, "titolo" | "inizio" | "fine" | "tuttoIlGiorno" | "luogo" | "linkCall" | "note">;
+
+/** "Promemoria: ..." da mandare nel gruppo. */
+export const messaggioPromemoria = (a: PerMessaggio, link: string, ora: Date = new Date()) =>
+  testi.promemoriaAppuntamento({ titolo: a.titolo, quando: quandoPerMessaggio(a, ora), luogo: a.luogo, linkCall: a.linkCall, note: a.note, link });
+
+/** "Annullato: ..." da mandare nel gruppo. */
+export const messaggioAnnullato = (a: PerMessaggio, ora: Date = new Date()) =>
+  testi.appuntamentoAnnullato({ titolo: a.titolo, quando: quandoPerMessaggio(a, ora) });
+
+/** "Cambio di programma: ..." da mandare nel gruppo. */
+export const messaggioSpostato = (a: PerMessaggio, link: string, ora: Date = new Date()) =>
+  testi.appuntamentoSpostato({ titolo: a.titolo, quando: quandoPerMessaggio(a, ora), luogo: a.luogo, link });
+
+/** Il cambio che merita un avviso al gruppo: giorno, ora o luogo. */
+export function cambioDaAvvisare(
+  prima: Pick<Appuntamento, "inizio" | "fine" | "tuttoIlGiorno" | "luogo">,
+  dopo: Pick<Appuntamento, "inizio" | "fine" | "tuttoIlGiorno" | "luogo">,
+): boolean {
+  return (
+    prima.inizio.toMillis() !== dopo.inizio.toMillis() ||
+    prima.tuttoIlGiorno !== dopo.tuttoIlGiorno ||
+    (prima.luogo ?? "") !== (dopo.luogo ?? "") ||
+    (prima.fine?.toMillis() ?? 0) !== (dopo.fine?.toMillis() ?? 0)
+  );
 }
