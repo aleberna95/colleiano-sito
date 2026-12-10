@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { dataPerInput, giorniAlla } from "@/lib/format";
-import { leggiFesteDiUtente, leggiMembri, leggiMovimenti, leggiTasks } from "@/lib/letture";
+import { fineAppuntamento } from "@/lib/agenda";
+import { leggiAppuntamenti, leggiFesteDiUtente, leggiMembri, leggiMovimenti, leggiTasks } from "@/lib/letture";
 import { riepilogo } from "@/lib/spese";
 import { aperto, scaduto } from "@/lib/tasks";
 import { defineTool } from "./define";
+import { voceAppuntamento } from "./agenda";
 import { risolviFesta } from "./contesto";
 
 const festaParam = z.string().optional().describe("Festival slug or id. Optional when the user has a single active festival.");
@@ -36,11 +38,16 @@ export const getFestaOverview = defineTool({
   name: "get_festa_overview",
   description:
     "Overview of a festival: date and days to go; for each committee the open, overdue, blocked, unassigned tasks and pending requests; " +
-    "expenses waiting for approval; budget, approved spending, income and balance.",
+    "expenses waiting for approval; budget, approved spending, income and balance; the next 3 internal agenda appointments.",
   schema: z.object({ festa: festaParam }),
   async run({ festa }, { sessione }) {
     const c = await risolviFesta(sessione, festa);
-    const [tasks, movimenti] = await Promise.all([leggiTasks(sessione.db, c.festa.id), leggiMovimenti(sessione.db, c.festa.id)]);
+    const [tasks, movimenti, appuntamenti] = await Promise.all([
+      leggiTasks(sessione.db, c.festa.id),
+      leggiMovimenti(sessione.db, c.festa.id),
+      leggiAppuntamenti(sessione.db, c.festa.id),
+    ]);
+    const ora = new Date();
     const r = riepilogo(movimenti, c.festa.budgetTotaleCents, c.commissioni);
     return {
       festa: { id: c.festa.id, slug: c.festa.slug, nome: c.festa.nome, stato: c.festa.stato, luogo: c.festa.luogo ?? null },
@@ -62,6 +69,10 @@ export const getFestaOverview = defineTool({
         quante: movimenti.filter((m) => m.tipo === "spesa" && m.stato === "in_attesa").length,
         totaleCents: r.inAttesaCents,
       },
+      prossimiAppuntamenti: appuntamenti
+        .filter((a) => !a.annullato && fineAppuntamento(a).getTime() > ora.getTime())
+        .slice(0, 3)
+        .map((a) => voceAppuntamento(c, a, ora, { note: false, titoliTask: new Map(tasks.map((t) => [t.id, t.titolo])) })),
       cassa: { budgetCents: r.budgetCents ?? null, approvatoCents: r.approvatoCents, entrateCents: r.entrateCents, saldoCents: r.saldoCents },
     };
   },
