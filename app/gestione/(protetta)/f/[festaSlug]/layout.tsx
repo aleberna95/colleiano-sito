@@ -134,14 +134,10 @@ function BarraInBasso({ base }: { base: string }) {
             >
               <span className="relative">
                 <Icona className="size-6" aria-hidden />
-                {href === "/agenda" && pallinoAgenda && (
-                  <>
-                    <span className="absolute -right-1 -top-0.5 size-2 rounded-full bg-colleiano-rust" aria-hidden />
-                    <span className="sr-only"> (c&apos;è un appuntamento per te oggi o domani)</span>
-                  </>
-                )}
+                {href === "/agenda" && pallinoAgenda && <span className="absolute -right-1 -top-0.5 size-2 rounded-full bg-colleiano-rust" aria-hidden />}
               </span>
               {label}
+              {href === "/agenda" && pallinoAgenda && <span className="sr-only"> (c&apos;è un appuntamento per te oggi o domani)</span>}
             </Link>
           </li>
         ))}

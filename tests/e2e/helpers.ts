@@ -99,8 +99,9 @@ export async function esci(page: Page) {
 export async function controlla(page: Page, nome: string) {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   // Lascia arrivare i dati (liste, riepiloghi) prima di controllare.
-  await expect(page.getByText("Caricamento...")).toHaveCount(0);
-  await expect(page.getByText("Un attimo...")).toHaveCount(0);
+  // Solo i testi visibili: React lascia nel DOM, con display:none, i fallback Suspense già risolti.
+  await expect(page.getByText("Caricamento...").and(page.locator(":visible"))).toHaveCount(0);
+  await expect(page.getByText("Un attimo...").and(page.locator(":visible"))).toHaveCount(0);
   await page.screenshot({ path: `test-results/schermate/${nome}.png`, fullPage: true });
 
   const larghezza = await page.evaluate(() => document.documentElement.scrollWidth);

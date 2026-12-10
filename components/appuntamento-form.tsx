@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Timestamp } from "firebase/firestore";
@@ -78,6 +78,12 @@ export function AppuntamentoFormView({ esistente, iniziali }: { esistente?: Appu
   const taskScegliibili = (tasks.stato === "ok" ? tasks.dati : []).filter(
     (t) => t.id === taskId || t.id === esistente?.taskId || (!t.eliminato && STATI_APERTI.includes(t.stato) && (!commissioneId || t.commissioneId === commissioneId)),
   );
+
+  // Le opzioni dei task arrivano dopo il primo render: riapplica il valore, altrimenti il select resterebbe su "Nessuno".
+  const tasksPronti = tasks.stato === "ok";
+  useEffect(() => {
+    if (tasksPronti) form.setValue("taskId", form.getValues("taskId"));
+  }, [tasksPronti, form]);
 
   const onSubmit = form.handleSubmit(async (v) => {
     setErrore(undefined);

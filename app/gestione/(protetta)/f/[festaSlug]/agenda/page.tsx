@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,11 +16,7 @@ import type { Caricato } from "@/lib/data/tasks";
 
 // Agenda interna (docs/specs/calendario-interno.md §6.2).
 export default function AgendaPage() {
-  return (
-    <Suspense fallback={<Caricamento />}>
-      <Agenda />
-    </Suspense>
-  );
+  return <Agenda />;
 }
 
 const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
