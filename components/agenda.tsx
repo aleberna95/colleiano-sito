@@ -294,7 +294,7 @@ export function VistaMese({ voci, ora, onScegli }: { voci: VoceAgenda[]; ora: Da
             className={cn(
               "flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg border-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/60",
               c.oggi ? "border-colleiano-rust" : "border-transparent",
-              !c.delMese && "text-muted-foreground/70",
+              !c.delMese && "bg-muted/60 text-muted-foreground",
             )}
           >
             <span className="tabular-nums leading-none">{Number(c.giorno.slice(8))}</span>
