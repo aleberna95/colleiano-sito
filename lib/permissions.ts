@@ -206,3 +206,8 @@ export function puoModificarePaginaFesta(io: Io, festa: Pick<Festa, "stato">): b
 
 /** Programma, avvisi e mappa della festa: i suoi admin (SPEC 7.1). */
 export const puoModificareProgramma = (io: Io, festa: Pick<Festa, "stato">) => scrivibile(io, festa) && isAdmin(io);
+
+// ---- Agenda ----
+
+/** Appuntamenti interni (agenda): li gestiscono gli admin della festa. */
+export const puoGestireAppuntamenti = (io: Io, festa: Pick<Festa, "stato">) => scrivibile(io, festa) && isAdmin(io);
