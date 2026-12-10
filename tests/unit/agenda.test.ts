@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   fileIcs,
+  cambioDaAvvisare,
+  giornoPredefinito,
   giorniStriscia,
+  linkMaps,
+  nomeFileIcs,
   grigliaMese,
   perGiornoAgenda,
   prossimo,
@@ -296,5 +300,35 @@ describe("testi WhatsApp dell'agenda", () => {
     expect(testi.appuntamentoSpostato({ titolo: "Riunione", quando: "Domani, venerdì 11 dicembre, alle 10:00", luogo: "Piazza", link: "L" })).toBe(
       "Cambio di programma: Riunione\nOra è domani, venerdì 11 dicembre, alle 10:00\nDove: Piazza\n\nDettagli: L",
     );
+  });
+});
+
+describe("aiuti per le pagine", () => {
+  it("nome del file .ics", () => {
+    expect(nomeFileIcs("Riunione di team")).toBe("riunione-di-team.ics");
+    expect(nomeFileIcs("Perché è già tardi?!")).toBe("perche-e-gia-tardi.ics");
+    expect(nomeFileIcs("???")).toBe("appuntamento.ics");
+  });
+
+  it("link a Maps con il luogo codificato", () => {
+    expect(linkMaps("Circolo & bar, piazza")).toBe("https://www.google.com/maps/search/?api=1&query=Circolo%20%26%20bar%2C%20piazza");
+  });
+
+  it("il giorno proposto è domani dopo le 18:00 italiane", () => {
+    expect(giornoPredefinito(quando("2026-12-10", "17:59"))).toBe("2026-12-10");
+    expect(giornoPredefinito(quando("2026-12-10", "18:00"))).toBe("2026-12-11");
+    expect(giornoPredefinito(quando("2026-12-10", "23:30"))).toBe("2026-12-11");
+  });
+
+  it("avvisa il gruppo solo se cambiano giorno, ora o luogo", () => {
+    const a = app("a", "2026-12-11", "09:00", { luogo: "Circolo" });
+    expect(cambioDaAvvisare(a, { ...a })).toBe(false);
+    const altroTitolo = { ...a, titolo: "Altro titolo" };
+    expect(cambioDaAvvisare(a, altroTitolo)).toBe(false);
+    expect(cambioDaAvvisare(a, { ...a, luogo: "Piazza" })).toBe(true);
+    expect(cambioDaAvvisare(a, { ...a, luogo: undefined })).toBe(true);
+    expect(cambioDaAvvisare(a, { ...a, inizio: ts(quando("2026-12-11", "10:00")) })).toBe(true);
+    expect(cambioDaAvvisare(a, { ...a, fine: ts(quando("2026-12-11", "11:00")) })).toBe(true);
+    expect(cambioDaAvvisare(a, { ...a, tuttoIlGiorno: true })).toBe(true);
   });
 });

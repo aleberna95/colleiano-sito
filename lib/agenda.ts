@@ -332,3 +332,24 @@ export function cambioDaAvvisare(
     (prima.fine?.toMillis() ?? 0) !== (dopo.fine?.toMillis() ?? 0)
   );
 }
+
+// ---- Aiuti per le pagine ----
+
+/** Apre il luogo in Google Maps. */
+export const linkMaps = (luogo: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(luogo)}`;
+
+/** Nome del file .ics dal titolo: "Riunione di team" → "riunione-di-team.ics". */
+export function nomeFileIcs(titolo: string): string {
+  const slug = titolo
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60)
+    .replace(/-+$/g, "");
+  return `${slug || "appuntamento"}.ics`;
+}
+
+/** Giorno proposto nel form: domani se sono passate le 18:00 (ora italiana), altrimenti oggi. */
+export const giornoPredefinito = (ora: Date): string => giornoPiu(ora, inItalia(ora).getHours() >= 18 ? 1 : 0);
