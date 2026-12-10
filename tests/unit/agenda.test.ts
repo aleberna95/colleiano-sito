@@ -10,6 +10,7 @@ import {
   vociAgenda,
 } from "@/lib/agenda";
 import { momentoDaInput } from "@/lib/programma";
+import { linkWhatsApp, testi } from "@/lib/whatsapp";
 import { settimanaDopo } from "@/lib/scritture/appuntamenti";
 import type { Appuntamento } from "@/lib/schemas";
 import type { TaskConId } from "@/lib/tasks";
@@ -271,5 +272,29 @@ describe("fileIcs", () => {
 
   it("un appuntamento annullato è segnato come tale", () => {
     expect(fileIcs(app("ap1", "2026-12-11", "09:00", { annullato: true }), link, adesso)).toContain("STATUS:CANCELLED\r\n");
+  });
+});
+
+describe("testi WhatsApp dell'agenda", () => {
+  const a = app("ap1", "2026-12-11", "09:00", { fine: ts(quando("2026-12-11", "10:30")) });
+  const quandoMsg = quandoPerMessaggio(a, ora);
+
+  it("promemoria completo e senza emoji", () => {
+    const t = testi.promemoriaAppuntamento({ titolo: "Riunione di team", quando: quandoMsg, luogo: "Circolo", linkCall: "https://meet.example.com/x", note: "Portare il verbale", link: "https://colleiano.it/x" });
+    expect(t).toBe(
+      "Promemoria: Riunione di team\nDomani, venerdì 11 dicembre, alle 09:00 (fino alle 10:30)\nDove: Circolo\nCall: https://meet.example.com/x\n\nPortare il verbale\n\nDettagli: https://colleiano.it/x",
+    );
+    expect(testi.promemoriaAppuntamento({ titolo: "T", quando: "Q", link: "L" })).toBe("Promemoria: T\nQ\n\nDettagli: L");
+    expect(linkWhatsApp(t)).toMatch(/^https:\/\/wa\.me\/\?text=Promemoria%3A%20Riunione%20di%20team/);
+    expect(/\p{Extended_Pictographic}/u.test(t)).toBe(false);
+  });
+
+  it("annullato e spostato", () => {
+    expect(testi.appuntamentoAnnullato({ titolo: "Riunione", quando: "Domani, venerdì 11 dicembre, alle 09:00" })).toBe(
+      "Annullato: Riunione (Domani, venerdì 11 dicembre, alle 09:00).",
+    );
+    expect(testi.appuntamentoSpostato({ titolo: "Riunione", quando: "Domani, venerdì 11 dicembre, alle 10:00", luogo: "Piazza", link: "L" })).toBe(
+      "Cambio di programma: Riunione\nOra è domani, venerdì 11 dicembre, alle 10:00\nDove: Piazza\n\nDettagli: L",
+    );
   });
 });
