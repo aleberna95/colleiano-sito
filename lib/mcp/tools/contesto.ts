@@ -125,6 +125,7 @@ export async function risolviFesta(sessione: Sessione, richiesta?: string): Prom
 }
 
 export const linkTask = (c: Pick<Contesto, "base">, taskId: string) => linkAssoluto(`${c.base}/task/${taskId}`);
+export const linkAppuntamento = (c: Pick<Contesto, "base">, id: string) => linkAssoluto(`${c.base}/agenda/${id}`);
 export const linkSpesa = (c: Pick<Contesto, "base">, movId: string) => linkAssoluto(`${c.base}/spese/${movId}`);
 
 /** Un `ToolError` NON_PERMESSO con il motivo in italiano semplice. */

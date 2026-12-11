@@ -4,6 +4,7 @@ import { setLogLevel } from "firebase/firestore";
 import { account, admin, chiudiClient, client, svuota } from "../functions/setup";
 import { chiudiSessioni, sessionePer, type Sessione } from "@/lib/mcp/identita";
 import { ALL_TOOLS } from "@/lib/mcp/tools/registry";
+import { giornoPiu } from "@/lib/agenda";
 import { creaCommissione } from "@/lib/scritture/commissioni";
 
 // I tool con i permessi dell'utente (SPEC MCP, F4.5): emulatori, quattro ruoli più il referente della seconda commissione.
@@ -304,5 +305,235 @@ describe("sito", () => {
 
     const p = await chiama(carlo, "list_programma");
     expect(p.dati).toEqual([{ giorno: "2027-07-10", eventi: [expect.objectContaining({ titolo: "Concerto", inizio: "21:00", fine: "01:00", luogo: null })] }]);
+  });
+});
+
+describe("agenda", () => {
+  const domani = () => giornoPiu(new Date(), 1);
+  const ap = (festa = festaId) => docs(`feste/${festa}/appuntamenti`);
+  /** Numeri di telefono, email e id lunghi non devono comparire nelle risposte. */
+  const senzaDatiPrivati = (dati: unknown) => {
+    const testo = JSON.stringify(dati).replace(/[A-Za-z0-9]{15,}/g, "ID");
+    expect(testo).not.toMatch(/\d{8,}/);
+    expect(testo).not.toContain("@");
+  };
+
+  const slugA = async () => (await chiama(sa, "list_feste")).dati.find((f: any) => f.id === festaId).slug as string;
+
+  /** Seconda festa: anna è solo membro, ugo esiste solo lì. */
+  async function festaAltra() {
+    const call = await client("alessio@test.it");
+    const { festaId: id } = await call<{ festaId: string }>("creaFesta", { nome: "Festa altra" });
+    await call("creaPersona", { festaId: id, nome: "anna", cognome: "Test", email: "anna@test.it", telefono: "333 1234567", ruoloFesta: "membro", commissioni: {} });
+    await call("creaPersona", { festaId: id, nome: "ugo", cognome: "Test", email: "ugo@test.it", telefono: "333 7654321", ruoloFesta: "membro", commissioni: {} });
+    const slug = (await chiama(sa, "list_feste")).dati.find((f: any) => f.id === id).slug as string;
+    return { id, slug };
+  }
+
+  it("flusso: l'admin crea, lista, sposta, annulla; la lista nasconde gli annullati; il membro legge ma non scrive", async () => {
+    const giorno = domani();
+    const c = await chiama(anna, "upsert_appuntamento", { titolo: "Riunione di team", giorno, ora: "09:00", luogo: "Circolo", note: "Portare il verbale" });
+    expect(c.ok, c.errore).toBe(true);
+    expect(c.dati.esito).toBe("creato");
+    expect(c.dati.appuntamento).toMatchObject({ titolo: "Riunione di team", tipoAppuntamento: "riunione", inizio: `${giorno}T09:00`, fine: null, tuttoIlGiorno: false, quandoInParole: expect.stringMatching(/^Domani alle 09:00$|^Tra /), luogo: "Circolo", partecipanti: ["Tutti"], annullato: false });
+    expect(c.dati.appuntamento.link).toMatch(/^https:\/\/colleiano\.it\/gestione\/f\/.+\/agenda\/.+/);
+    expect(c.dati.appuntamento.promemoriaWhatsapp).toMatch(/^https:\/\/wa\.me\/\?text=Promemoria%3A%20Riunione%20di%20team/);
+    expect(c.dati.whatsapp).toEqual([{ a: "Gruppo", link: expect.stringMatching(/^https:\/\/wa\.me\/\?text=/) }]);
+    const id = c.dati.appuntamento.id;
+    expect(await ap()).toHaveLength(1);
+    expect((await ap())[0]).toMatchObject({ annullato: false, createdBy: anna.uid, tuttoIlGiorno: false });
+
+    const l = await chiama(anna, "list_appuntamenti");
+    expect(l.dati).toMatchObject({ totale: 1, mostrati: 1 });
+    expect(l.dati.voci[0]).toMatchObject({ tipo: "appuntamento", id, note: "Portare il verbale" });
+
+    // Sposta di orario: proposta "cambio di programma", stesso giorno.
+    const s = await chiama(anna, "upsert_appuntamento", { id, ora: "10:30" });
+    expect(s.dati.esito).toBe("modificato");
+    expect(s.dati.appuntamento.inizio).toBe(`${giorno}T10:30`);
+    expect(decodeURIComponent(s.dati.whatsapp[0].link)).toContain("Cambio di programma: Riunione di team");
+    // Un cambio che non riguarda giorno, ora o luogo non propone nulla; nessuna modifica = nessuna scrittura.
+    const t = await chiama(anna, "upsert_appuntamento", { id, titolo: "Riunione del comitato" });
+    expect(t.dati).toMatchObject({ esito: "modificato", whatsapp: [] });
+    const n = await chiama(anna, "upsert_appuntamento", { id, titolo: "Riunione del comitato" });
+    expect(n.dati).toMatchObject({ esito: "nessuna_modifica", whatsapp: [] });
+
+    // Il membro semplice legge, ma niente promemoria e nessuna scrittura.
+    const m = await chiama(carlo, "list_appuntamenti");
+    expect(m.ok).toBe(true);
+    expect(m.dati.voci).toHaveLength(1);
+    for (const v of m.dati.voci) expect(v.promemoriaWhatsapp).toBeNull();
+    const no = await chiama(carlo, "upsert_appuntamento", { id, titolo: "Hackerato" });
+    expect(no.errore).toMatch(/^NON_PERMESSO/);
+    const noNuovo = await chiama(rita, "upsert_appuntamento", { titolo: "Altro", giorno });
+    expect(noNuovo.errore).toMatch(/^NON_PERMESSO/);
+    expect((await ap())[0].titolo).toBe("Riunione del comitato");
+
+    // Annulla: avviso al gruppo, sparisce dalla lista, torna con includiAnnullati; ripristina.
+    const a = await chiama(anna, "upsert_appuntamento", { id, annullato: true });
+    expect(a.dati.esito).toBe("annullato");
+    expect(a.dati.appuntamento).toMatchObject({ annullato: true, promemoriaWhatsapp: null });
+    expect(decodeURIComponent(a.dati.whatsapp[0].link)).toContain("Annullato: Riunione del comitato");
+    expect((await chiama(anna, "list_appuntamenti")).dati.totale).toBe(0);
+    expect((await chiama(anna, "list_appuntamenti", { includiAnnullati: true })).dati.voci[0]).toMatchObject({ id, annullato: true });
+    expect((await ap())[0].annullato).toBe(true); // nessuna cancellazione
+    const r = await chiama(anna, "upsert_appuntamento", { id, annullato: false });
+    expect(r.dati.esito).toBe("ripristinato");
+    expect(decodeURIComponent(r.dati.whatsapp[0].link)).toContain("Promemoria: Riunione del comitato");
+    expect(await ap()).toHaveLength(1);
+  });
+
+  it("le date sono in ora italiana (estate: 09:00 locali, non 07:00 UTC) e il tutto-il-giorno non ha orario", async () => {
+    const c = await chiama(anna, "upsert_appuntamento", { titolo: "Sopralluogo", tipo: "sopralluogo", giorno: "2027-07-10", ora: "09:00", oraFine: "10:30" });
+    expect(c.dati.appuntamento).toMatchObject({ inizio: "2027-07-10T09:00", fine: "2027-07-10T10:30" });
+    const [salvato] = await ap();
+    expect(salvato.inizio.toDate().toISOString()).toBe("2027-07-10T07:00:00.000Z");
+
+    const g = await chiama(anna, "upsert_appuntamento", { titolo: "Ferragosto", giorno: "2027-08-15" });
+    expect(g.dati.appuntamento).toMatchObject({ inizio: "2027-08-15", fine: null, tuttoIlGiorno: true });
+
+    // Solo il giorno cambia: ora e durata restano.
+    const spostato = await chiama(anna, "upsert_appuntamento", { id: c.dati.appuntamento.id, giorno: "2027-07-11" });
+    expect(spostato.dati.appuntamento).toMatchObject({ inizio: "2027-07-11T09:00", fine: "2027-07-11T10:30" });
+    // oraFine: null toglie la fine; ora: null lo rende "tutto il giorno".
+    expect((await chiama(anna, "upsert_appuntamento", { id: c.dati.appuntamento.id, oraFine: null })).dati.appuntamento.fine).toBeNull();
+    expect((await chiama(anna, "upsert_appuntamento", { id: c.dati.appuntamento.id, ora: null })).dati.appuntamento).toMatchObject({ inizio: "2027-07-11", tuttoIlGiorno: true });
+
+    const lista = await chiama(carlo, "list_appuntamenti", { dal: "2027-07-01", al: "2027-08-31" });
+    expect(lista.dati.voci.map((v: any) => v.titolo)).toEqual(["Sopralluogo", "Ferragosto"]);
+    expect((await chiama(carlo, "list_appuntamenti", { dal: "2027-07-01", al: "2027-12-31" })).errore).toMatch(/^INTERVALLO_TROPPO_LUNGO/);
+    expect((await chiama(carlo, "list_appuntamenti", { dal: "2027-07-10", al: "2027-07-01" })).errore).toMatch(/^INTERVALLO_NON_VALIDO/);
+    expect((await chiama(anna, "upsert_appuntamento", { titolo: "X", giorno: "2027-02-30" })).errore).toMatch(/^DATA_NON_VALIDA/);
+    expect((await chiama(anna, "upsert_appuntamento", { titolo: "X", giorno: "2027-02-10", ora: "25:00" })).errore).toMatch(/^ORA_NON_VALIDA/);
+    expect((await chiama(anna, "upsert_appuntamento", { giorno: "2027-02-10" })).errore).toMatch(/^DATI_MANCANTI/);
+    expect((await chiama(anna, "upsert_appuntamento", { id: "inesistente", titolo: "X" })).errore).toMatch(/^NON_TROVATO/);
+  });
+
+  it("admin della festa A e solo membro in B: in B niente scrittura, in A sì (il permesso è sulla festa dell'appuntamento)", async () => {
+    const b = await festaAltra();
+    const no = await chiama(anna, "upsert_appuntamento", { festa: b.slug, titolo: "Non qui", giorno: domani(), ora: "09:00" });
+    expect(no.ok).toBe(false);
+    expect(no.errore).toMatch(/^NON_PERMESSO/);
+    expect(await ap(b.id)).toHaveLength(0);
+    // In B legge, ma senza promemoria.
+    await admin().db.collection(`feste/${b.id}/appuntamenti`).add({
+      titolo: "Riunione B", tipo: "riunione", inizio: new Date(Date.now() + 86_400_000), tuttoIlGiorno: false, partecipantiUids: [], annullato: false,
+      createdAt: new Date(), createdBy: sa.uid, updatedAt: new Date(), updatedBy: sa.uid,
+    });
+    const l = await chiama(anna, "list_appuntamenti", { festa: b.slug });
+    expect(l.dati.voci).toHaveLength(1);
+    expect(l.dati.voci[0].promemoriaWhatsapp).toBeNull();
+    // In A scrive.
+    expect((await chiama(anna, "upsert_appuntamento", { festa: await slugA(), titolo: "Qui sì", giorno: domani(), ora: "09:00" })).ok).toBe(true);
+    expect(await ap()).toHaveLength(1);
+    // Anche il superadmin scrive in B.
+    expect((await chiama(sa, "upsert_appuntamento", { festa: b.slug, titolo: "Dal superadmin", giorno: domani() })).ok).toBe(true);
+    expect(await ap(b.id)).toHaveLength(2);
+  });
+
+  it("festa archiviata: l'admin riceve NON_PERMESSO e non scrive, il superadmin sì; la lettura resta", async () => {
+    const giorno = domani();
+    const c = await chiama(anna, "upsert_appuntamento", { titolo: "Prima dell'archivio", giorno, ora: "09:00" });
+    const id = c.dati.appuntamento.id;
+    await admin().db.doc(`feste/${festaId}`).update({ stato: "archiviata" });
+    const slug = (await chiama(sa, "list_feste")).dati[0].slug as string;
+
+    const no = await chiama(anna, "upsert_appuntamento", { festa: slug, titolo: "Dopo l'archivio", giorno });
+    expect(no.errore).toMatch(/^NON_PERMESSO.*archiviata/);
+    const noMod = await chiama(anna, "upsert_appuntamento", { festa: slug, id, annullato: true });
+    expect(noMod.errore).toMatch(/^NON_PERMESSO/);
+    expect(await ap()).toHaveLength(1);
+    expect((await ap())[0].annullato).toBe(false);
+
+    const l = await chiama(anna, "list_appuntamenti", { festa: slug });
+    expect(l.dati.voci).toHaveLength(1);
+    expect(l.dati.voci[0].promemoriaWhatsapp).toBeNull();
+
+    const ok = await chiama(sa, "upsert_appuntamento", { festa: slug, titolo: "Dal superadmin", giorno });
+    expect(ok.ok, ok.errore).toBe(true);
+    expect(await ap()).toHaveLength(2);
+    expect((await chiama(sa, "list_appuntamenti", { festa: slug })).dati.voci[0].promemoriaWhatsapp).toMatch(/^https:\/\/wa\.me\//);
+  });
+
+  it("partecipanti, commissione e task devono esistere nella festa (e le persone essere attive)", async () => {
+    const giorno = domani();
+    await festaAltra(); // ugo esiste solo nell'altra festa
+    const festa = await slugA();
+    await admin().db.doc(`feste/${festaId}/membri/${dora.uid}`).update({ attivo: false });
+
+    const disattivata = await chiama(anna, "upsert_appuntamento", { festa, titolo: "Con Dora", giorno, partecipanti: ["dora"] });
+    expect(disattivata.errore).toMatch(/^NON_TROVATO/);
+    const altraFesta = await chiama(anna, "upsert_appuntamento", { festa, titolo: "Con Ugo", giorno, partecipanti: ["ugo"] });
+    expect(altraFesta.errore).toMatch(/^NON_TROVATO/);
+    const task = await chiama(anna, "upsert_appuntamento", { festa, titolo: "Task fantasma", giorno, taskId: "inesistente" });
+    expect(task.errore).toMatch(/^NON_TROVATO/);
+    const comm = await chiama(anna, "upsert_appuntamento", { festa, titolo: "Commissione fantasma", giorno, commissione: "Pirotecnica" });
+    expect(comm.errore).toMatch(/^NON_TROVATO/);
+    expect(await ap()).toHaveLength(0);
+
+    const t = await chiama(rita, "create_tasks", { festa, tasks: [{ titolo: "Pulizie", commissione: "Allestimento", responsabile: "carlo" }] });
+    const ok = await chiama(anna, "upsert_appuntamento", {
+      festa, titolo: "Con Carlo e Rita", giorno, ora: "18:00", partecipanti: ["carlo", "rita", "carlo"], commissione: "Allestimento", taskId: t.dati.esiti[0].id, tipo: "call", linkCall: "https://meet.example.com/abc",
+    });
+    expect(ok.ok, ok.errore).toBe(true);
+    expect(ok.dati.appuntamento).toMatchObject({
+      partecipanti: ["carlo", "rita"], commissione: "Allestimento", task: { id: t.dati.esiti[0].id, titolo: "Pulizie" }, linkCall: "https://meet.example.com/abc", tipoAppuntamento: "call",
+    });
+    expect((await ap())[0].partecipantiUids.sort()).toEqual([carlo.uid, rita.uid].sort());
+    // Tutti: null azzera, commissione null = tutto il comitato.
+    const tutti = await chiama(anna, "upsert_appuntamento", { festa, id: ok.dati.appuntamento.id, partecipanti: null, commissione: null, taskId: null, linkCall: null });
+    expect(tutti.dati.appuntamento).toMatchObject({ partecipanti: ["Tutti"], commissione: null, task: null, linkCall: null });
+    const salvato = (await ap())[0];
+    expect(salvato.commissioneId).toBeUndefined();
+    expect(salvato.taskId).toBeUndefined();
+    expect(salvato.linkCall).toBeUndefined();
+  });
+
+  it("linkCall http è un input non valido e non scrive nulla", async () => {
+    const r = await chiama(anna, "upsert_appuntamento", { titolo: "Call", giorno: domani(), ora: "09:00", linkCall: "http://meet.example.com/x" });
+    expect(r.ok).toBe(false);
+    expect(r.errore).toMatch(/^Invalid input/);
+    expect(await ap()).toHaveLength(0);
+  });
+
+  it("filtri di list_appuntamenti e scadenze dei task (aperti sì, fatti no); get_festa_overview", async () => {
+    const giorno = domani();
+    await chiama(anna, "upsert_appuntamento", { titolo: "Per tutti", giorno, ora: "09:00" });
+    await chiama(anna, "upsert_appuntamento", { titolo: "Solo Carlo", giorno, ora: "10:00", partecipanti: ["carlo"], commissione: "Allestimento" });
+    await chiama(anna, "upsert_appuntamento", { titolo: "Solo Bruno", giorno, ora: "11:00", partecipanti: ["bruno"], commissione: "Cucina" });
+    await chiama(anna, "upsert_appuntamento", { titolo: "Quarto", giorno: giornoPiu(new Date(), 3), ora: "12:00" });
+    const nomi = (r: Risposta) => r.dati.voci.map((v: any) => v.titolo);
+
+    expect(nomi(await chiama(carlo, "list_appuntamenti"))).toEqual(["Per tutti", "Solo Carlo", "Solo Bruno", "Quarto"]);
+    expect(nomi(await chiama(carlo, "list_appuntamenti", { soloMiei: true }))).toEqual(["Per tutti", "Solo Carlo", "Quarto"]);
+    expect(nomi(await chiama(carlo, "list_appuntamenti", { persona: "bruno" }))).toEqual(["Per tutti", "Solo Bruno", "Quarto"]);
+    expect(nomi(await chiama(carlo, "list_appuntamenti", { commissione: "Cucina" }))).toEqual(["Solo Bruno"]);
+    expect(nomi(await chiama(carlo, "list_appuntamenti", { periodo: "domani" }))).toEqual(["Per tutti", "Solo Carlo", "Solo Bruno"]);
+    expect(nomi(await chiama(carlo, "list_appuntamenti", { periodo: "oggi" }))).toEqual([]);
+
+    const aperto = await chiama(rita, "create_tasks", { tasks: [{ titolo: "Da chiudere", commissione: "Allestimento", responsabile: "carlo", scadenza: giorno }] });
+    const fatto = await chiama(rita, "create_tasks", { tasks: [{ titolo: "Già fatto", commissione: "Allestimento", responsabile: "carlo", scadenza: giorno }] });
+    await chiama(rita, "update_task", { taskId: fatto.dati.esiti[0].id, stato: "fatto" });
+    const con = await chiama(carlo, "list_appuntamenti", { includiScadenze: true, periodo: "domani" });
+    expect(con.dati.voci.filter((v: any) => v.tipo === "scadenzaTask")).toEqual([
+      expect.objectContaining({ taskId: aperto.dati.esiti[0].id, titolo: "Da chiudere", giorno, commissione: "Allestimento", responsabile: "carlo", urgente: false }),
+    ]);
+    expect((await chiama(carlo, "list_appuntamenti", { periodo: "domani" })).dati.voci.some((v: any) => v.tipo === "scadenzaTask")).toBe(false);
+
+    const ov = await chiama(carlo, "get_festa_overview");
+    expect(ov.dati.prossimiAppuntamenti.map((v: any) => v.titolo)).toEqual(["Per tutti", "Solo Carlo", "Solo Bruno"]);
+    expect(ov.dati.prossimiAppuntamenti[0]).not.toHaveProperty("note");
+    expect(ov.dati.prossimiAppuntamenti[0].promemoriaWhatsapp).toBeNull();
+    expect((await chiama(anna, "get_festa_overview")).dati.prossimiAppuntamenti[0].promemoriaWhatsapp).toMatch(/^https:\/\/wa\.me\//);
+  });
+
+  it("nessuna risposta contiene telefoni o email", async () => {
+    const giorno = domani();
+    const c = await chiama(anna, "upsert_appuntamento", { titolo: "Riunione", giorno, ora: "09:00", partecipanti: ["carlo", "dora"], note: "Si parla di tutto" });
+    senzaDatiPrivati(c.dati);
+    for (const [p, nome] of [[anna, "list_appuntamenti"], [carlo, "list_appuntamenti"], [carlo, "get_festa_overview"]] as const) {
+      const r = await chiama(p, nome, nome === "list_appuntamenti" ? { includiScadenze: true } : {});
+      senzaDatiPrivati(r.dati);
+    }
   });
 });

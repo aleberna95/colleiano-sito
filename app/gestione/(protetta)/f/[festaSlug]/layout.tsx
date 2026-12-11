@@ -3,8 +3,11 @@
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
-import { Archive, CheckSquare, Home, Menu, Wallet } from "lucide-react";
+import { Archive, CalendarDays, CheckSquare, Home, Menu, Wallet } from "lucide-react";
+import { useOra } from "@/components/agenda";
 import { Avviso, Caricamento } from "@/components/stato";
+import { fineAppuntamento, giornoPiu, partecipo } from "@/lib/agenda";
+import { useAppuntamenti } from "@/lib/data/appuntamenti";
 import { useFeste } from "@/lib/feste-context";
 import { FestaProvider, useFesta } from "@/lib/festa-context";
 import { cn } from "@/lib/utils";
@@ -89,20 +92,36 @@ function SelettoreFesta() {
 const VOCI = [
   { href: "", label: "Le mie cose", icona: Home },
   { href: "/task", label: "Task", icona: CheckSquare },
+  { href: "/agenda", label: "Agenda", icona: CalendarDays },
   { href: "/spese", label: "Spese", icona: Wallet },
   { href: "/altro", label: "Altro", icona: Menu },
 ];
 const SOTTO_ALTRO = ["/altro", "/persone", "/commissioni", "/impostazioni", "/rimborsi"];
 
+/** Pallino sull'Agenda: c'è un appuntamento non annullato, non ancora finito, oggi o domani, che mi riguarda. */
+function usePallinoAgenda(): boolean {
+  const { festaId, io } = useFesta();
+  const app = useAppuntamenti(festaId);
+  const ora = useOra();
+  if (app.stato !== "ok") return false;
+  const oggi = giornoPiu(ora);
+  const domani = giornoPiu(ora, 1);
+  return app.dati.some((a) => {
+    const giorno = giornoPiu(a.inizio.toDate());
+    return !a.annullato && (giorno === oggi || giorno === domani) && partecipo(a, io.uid) && fineAppuntamento(a).getTime() > ora.getTime();
+  });
+}
+
 function BarraInBasso({ base }: { base: string }) {
   const pathname = usePathname();
+  const pallinoAgenda = usePallinoAgenda();
   const resto = pathname.slice(base.length);
   const attiva = (href: string) =>
     href === "" ? resto === "" : href === "/altro" ? SOTTO_ALTRO.some((s) => resto.startsWith(s)) : resto.startsWith(href);
 
   return (
     <nav aria-label="Sezioni" className="fixed inset-x-0 bottom-0 z-10 border-t bg-colleiano-surface pb-[env(safe-area-inset-bottom)]">
-      <ul className="mx-auto grid max-w-5xl grid-cols-[1.25fr_1fr_1fr_1fr]">
+      <ul className="mx-auto grid max-w-5xl grid-cols-5">
         {VOCI.map(({ href, label, icona: Icona }) => (
           <li key={href}>
             <Link
@@ -113,8 +132,12 @@ function BarraInBasso({ base }: { base: string }) {
                 attiva(href) ? "font-semibold text-colleiano-forest" : "text-muted-foreground",
               )}
             >
-              <Icona className="size-6" aria-hidden />
+              <span className="relative">
+                <Icona className="size-6" aria-hidden />
+                {href === "/agenda" && pallinoAgenda && <span className="absolute -right-1 -top-0.5 size-2 rounded-full bg-colleiano-rust" aria-hidden />}
+              </span>
               {label}
+              {href === "/agenda" && pallinoAgenda && <span className="sr-only"> (c&apos;è un appuntamento per te oggi o domani)</span>}
             </Link>
           </li>
         ))}

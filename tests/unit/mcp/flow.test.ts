@@ -228,9 +228,9 @@ describe("POST /mcp", () => {
   });
 
   describe("profili", () => {
-    const TASK12 = [
+    const TASK14 = [
       "add_comment", "create_tasks", "decide_request", "get_cassa", "get_festa_overview", "get_task",
-      "list_commissioni", "list_feste", "list_persone", "list_spese", "list_tasks", "update_task",
+      "list_appuntamenti", "list_commissioni", "list_feste", "list_persone", "list_spese", "list_tasks", "update_task", "upsert_appuntamento",
     ];
     const utente = (extra: Record<string, unknown>) =>
       fake.store.set("users/persona1", { attivo: true, accessoClaude: true, nomeVisualizzato: "Persona", ...extra });
@@ -238,9 +238,9 @@ describe("POST /mcp", () => {
       (await readRpc(await post(rpc, { authorization: `Bearer ${tok}` }))).result.tools.map((t: any) => t.name).sort();
     const token = async () => ((await exchange(await getCode())).body as any).access_token as string;
 
-    it("profilo task: tools/list ha esattamente i 12 tool", async () => {
+    it("profilo task: tools/list ha esattamente i 14 tool", async () => {
       utente({ profiloClaude: "task" });
-      expect(await elenca(await token())).toEqual(TASK12);
+      expect(await elenca(await token())).toEqual(TASK14);
     });
 
     it("profilo task: tools/call di un tool escluso fallisce e non viene eseguito", async () => {
@@ -259,10 +259,10 @@ describe("POST /mcp", () => {
       expect(voci.some(([, v]) => v.tool === "decide_spese")).toBe(false);
     });
 
-    it("admin di una festa senza `accessoClaude`: si collega e vede i 12 tool del profilo task", async () => {
+    it("admin di una festa senza `accessoClaude`: si collega e vede i 14 tool del profilo task", async () => {
       fake.store.set("users/persona1", { attivo: true, nomeVisualizzato: "Persona" });
       fake.store.set("feste/f1/membri/persona1", { uid: "persona1", attivo: true, ruoloFesta: "admin" });
-      expect(await elenca(await token())).toEqual(TASK12);
+      expect(await elenca(await token())).toEqual(TASK14);
     });
 
     it("admin con `accessoClaude: false`: rifiutato (anche chi era già collegato)", async () => {
@@ -277,17 +277,17 @@ describe("POST /mcp", () => {
       expect(body.result.content[0].text).toContain("ACCESSO_REVOCATO");
     });
 
-    it("profilo completo: tools/list ha 23 tool", async () => {
+    it("profilo completo: tools/list ha 25 tool", async () => {
       utente({ profiloClaude: "completo" });
-      expect(await elenca(await token())).toHaveLength(23);
+      expect(await elenca(await token())).toHaveLength(25);
     });
 
     it("cambio di profilo tra due richieste: vale subito", async () => {
       utente({ profiloClaude: "completo" });
       const tok = await token();
-      expect(await elenca(tok)).toHaveLength(23);
+      expect(await elenca(tok)).toHaveLength(25);
       utente({ profiloClaude: "task" });
-      expect(await elenca(tok)).toEqual(TASK12);
+      expect(await elenca(tok)).toEqual(TASK14);
     });
   });
 

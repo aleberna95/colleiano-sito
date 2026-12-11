@@ -230,7 +230,7 @@ Regole comuni:
 | Tool | Input | Output |
 | --- | --- | --- |
 | `list_feste` | — | id, slug, nome, data, stato, il mio ruolo |
-| `get_festa_overview` | `festa?` | data e giorni mancanti; per commissione: task aperti, scaduti, bloccati, da assegnare, richieste in attesa; spese in attesa; saldo (`riepilogo`) |
+| `get_festa_overview` | `festa?` | data e giorni mancanti; per commissione: task aperti, scaduti, bloccati, da assegnare, richieste in attesa; spese in attesa; saldo (`riepilogo`); `prossimiAppuntamenti` (max 3, senza note) |
 | `list_commissioni` | `festa?` | id, nome, descrizione, referenti e componenti (nomi), il mio ruolo |
 | `list_persone` | `festa?` | uid, nome, ruolo nella festa, commissioni con ruolo. **Niente telefono né email** |
 | `list_tasks` | `festa?`, `filtro?` (`aperti`, `scaduti`, `da_assegnare`, `richieste`, `chiusi`, default `aperti`), `commissione?`, `persona?`, `soloMiei?` | id, titolo, commissione, stato, responsabile, scadenza, priorità; ordinati con `ordinaPerScadenza`; massimo 100 |
@@ -370,3 +370,6 @@ Dal 05/12/2026 l'accesso a Claude è automatico per superadmin e admin attivi di
 
 ## Profili (05/12/2026)
 Ogni persona abilitata ha un profilo (`completo` o `task`) che decide quali tool il server MCP registra. Dettagli e regole: `docs/specs/mcp-profili.md`.
+
+### Aggiunta: agenda interna (10/12/2026)
+Due tool in `lib/mcp/tools/agenda.ts`: `list_appuntamenti` (lettura, tutti i profili) e `upsert_appuntamento` (scrittura, solo admin della festa, mai cancellazione). Totale 25 tool (`completo`), profilo `task` a 14. Date in ora italiana (`yyyy-MM-dd'T'HH:mm`, solo data per "tutto il giorno"). Spec: `docs/specs/calendario-interno.md` §7.

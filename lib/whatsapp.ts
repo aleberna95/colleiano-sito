@@ -98,4 +98,20 @@ export const testi = {
     `Commissione: ${p.commissione}\n` +
     `Stato: ${p.stato}\n\n` +
     `${p.link}`,
+
+  // Agenda interna (docs/specs/calendario-interno.md §5): si mandano al gruppo, senza destinatario.
+  promemoriaAppuntamento: (p: { titolo: string; quando: string; luogo?: string; linkCall?: string; note?: string; link: string }) =>
+    `Promemoria: ${p.titolo}\n` +
+    `${p.quando}` +
+    (p.luogo ? `\nDove: ${p.luogo}` : "") +
+    (p.linkCall ? `\nCall: ${p.linkCall}` : "") +
+    (p.note ? `\n\n${p.note}` : "") +
+    `\n\nDettagli: ${p.link}`,
+
+  appuntamentoAnnullato: (p: { titolo: string; quando: string }) => `Annullato: ${p.titolo} (${p.quando}).`,
+
+  appuntamentoSpostato: (p: { titolo: string; quando: string; luogo?: string; link: string }) =>
+    `Cambio di programma: ${p.titolo}\nOra è ${p.quando.charAt(0).toLowerCase() + p.quando.slice(1)}` +
+    (p.luogo ? `\nDove: ${p.luogo}` : "") +
+    `\n\nDettagli: ${p.link}`,
 };

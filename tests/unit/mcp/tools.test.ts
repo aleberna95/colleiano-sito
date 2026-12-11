@@ -54,3 +54,38 @@ describe("registro dei tool", () => {
     expect(nomi.filter((n) => /delete|remove|elimina|cancella/.test(n))).toEqual([]);
   });
 });
+
+describe("tool dell'agenda", () => {
+  const sessione = {} as never;
+  const tool = (nome: string) => ALL_TOOLS.find((t) => t.definition.name === nome)!;
+
+  it("sono registrati con descrizione in inglese e schema; solo upsert_appuntamento scrive", () => {
+    for (const nome of ["list_appuntamenti", "upsert_appuntamento"]) {
+      expect(tool(nome), nome).toBeDefined();
+      expect(tool(nome).definition.description.length).toBeGreaterThan(40);
+      expect(tool(nome).definition.description).toMatch(/agenda|appointment/i);
+      expect(tool(nome).definition.inputSchema.type).toBe("object");
+    }
+    expect(tool("list_appuntamenti").write).toBeFalsy();
+    expect(tool("upsert_appuntamento").write).toBe(true);
+    expect(tool("get_festa_overview").definition.description).toMatch(/next 3 internal agenda appointments/);
+  });
+
+  it("input non valido: ok false, senza toccare Firestore", async () => {
+    const non = async (nome: string, input: Record<string, unknown>) => {
+      const r = await tool(nome).handler(input, { sessione });
+      expect(r.ok, `${nome} ${JSON.stringify(input)}`).toBe(false);
+      expect(r).toMatchObject({ error: expect.stringMatching(/^Invalid input/) });
+    };
+    await non("upsert_appuntamento", { titolo: "Riunione", giorno: "2026-12-11", linkCall: "http://meet.example.com/x" }); // solo https
+    await non("upsert_appuntamento", { titolo: "Riunione", giorno: "11/12/2026" });
+    await non("upsert_appuntamento", { titolo: "Riunione", giorno: "2026-12-11", ora: "9:00" });
+    await non("upsert_appuntamento", { titolo: "", giorno: "2026-12-11" });
+    await non("upsert_appuntamento", { titolo: "x".repeat(121), giorno: "2026-12-11" });
+    await non("upsert_appuntamento", { titolo: "Riunione", giorno: "2026-12-11", tipo: "festa" });
+    await non("upsert_appuntamento", { titolo: "Riunione", giorno: "2026-12-11", partecipanti: Array.from({ length: 41 }, (_, i) => `p${i}`) });
+    await non("list_appuntamenti", { periodo: "anno" });
+    await non("list_appuntamenti", { dal: "domani" });
+    await non("list_appuntamenti", { includiScadenze: "sì" });
+  });
+});

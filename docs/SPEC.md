@@ -229,6 +229,11 @@ Convenzioni: importi in **centesimi interi**; `Timestamp` per le date; ogni docu
   totaleCents: number /* calcolato dalla Function */, modalita: "contanti"|"bonifico"|"altro",
   data: Timestamp, nota?: string }
 
+// feste/{f}/appuntamenti/{id}       (interno, mai pubblico; niente delete: si annulla)
+{ titolo, tipo: "riunione"|"call"|"sopralluogo"|"scadenza"|"altro", inizio: Timestamp, fine?: Timestamp,
+  tuttoIlGiorno: boolean /* a mezzogiorno UTC */, luogo?, linkCall?, note?, commissioneId?, taskId?,
+  partecipantiUids: string[] /* vuoto = tutti */, annullato: boolean }
+
 // feste/{f}/storico/{id}            (solo Functions, append-only)
 { entita: "task"|"movimento"|"membro", entitaId, azione, attoreUid, diff?, at }
 ```
@@ -248,11 +253,12 @@ approvata ──annulla (admin, motivo)──▶ annullata
 
 ### 6.1 Navigazione
 - In alto: **selettore festa** e profilo.
-- Mobile, barra in basso con 4 voci: **Le mie cose · Task · Spese · Altro** (rimborsi, commissioni, persone, impostazioni).
+- Mobile, barra in basso con 5 voci: **Le mie cose · Task · Agenda · Spese · Altro** (rimborsi, commissioni, persone, impostazioni).
 - La festa attiva è nell'URL (`/gestione/f/[slug]`) e viene ricordata.
 
 ### 6.2 "Le mie cose" (home)
 In ordine:
+0. **In agenda**: fino a 2 appuntamenti dei prossimi 7 giorni che mi riguardano (in cima), con il promemoria per il gruppo se sono admin.
 1. **Da gestire** (badge): richieste arrivate alle mie commissioni (referenti), spese da approvare (admin).
 2. **I miei task**: scaduti e di oggi in evidenza, poi gli altri. Pulsanti diretti **"Inizio"** e **"Fatto"** su ogni riga.
 3. **Task che ho dato ad altri**, con il loro stato.
@@ -288,6 +294,9 @@ Su ogni task e spesa c'è anche **"Condividi"**, che apre WhatsApp senza destina
 
 ### 6.7 Password dimenticata
 Dalla pagina di login parte il reset nativo di Firebase Auth via email. In alternativa un admin o il superadmin genera una nuova password temporanea e la manda su WhatsApp.
+
+### 6.8 Agenda interna
+Calendario **interno** del comitato (riunioni, call, sopralluoghi, scadenze), mai pubblico e distinto da `programma` (il programma della festa, pubblico). Tutti i membri della festa lo vedono (e i task con scadenza compaiono come voci di sola lettura); solo gli **admin** della festa creano e modificano gli appuntamenti, che non si cancellano ma si **annullano** (e si possono ripristinare). Date sempre in ora italiana. Il promemoria è un link WhatsApp senza destinatario da incollare nel gruppo, mai inviato in automatico; ogni appuntamento si salva nel proprio calendario con un file `.ics` (nessun feed sincronizzato). Disponibile anche via MCP (`list_appuntamenti`, `upsert_appuntamento`). Specifica completa: `docs/specs/calendario-interno.md`.
 
 ---
 
@@ -498,5 +507,7 @@ Ordine: **voce "Sito" nel gestionale → home, info ed edizioni passate (inserir
 - Un solo punto Wi-Fi, nella piazza dove si mangia, con la rete `colleiano-wifi`.
 - Parte cibo rimandata (sezione 7.4); quando si riprende si paga in app.
 - Niente aspetti fiscali.
+
+- 10/12/2026 — Agenda interna: solo admin la gestiscono, tutti la vedono, mai pubblica; niente cancellazione (si annulla); promemoria via link WhatsApp da condividere nel gruppo; .ics del singolo appuntamento, niente feed sincronizzato.
 
 **Da decidere prima della Fase 2**: nulla. Il disegno della mappa è un compito del comitato (sezione 7.1), non blocca lo sviluppo.

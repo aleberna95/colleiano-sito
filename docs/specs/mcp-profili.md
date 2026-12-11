@@ -22,13 +22,14 @@ in `tools/list` e una `tools/call` verso di loro fallisce (tool sconosciuto).
 
 | Profilo | Tool |
 |---|---|
-| `completo` | tutti i tool di `ALL_TOOLS` (23), come oggi |
-| `task` | 12 tool, elencati sotto |
+| `completo` | tutti i tool di `ALL_TOOLS` (25 dal 10/12/2026, prima 23) |
+| `task` | 14 tool (12 + i due dell'agenda, 10/12/2026), elencati sotto |
 
-Profilo `task`, **esattamente** questi 12 (nessun altro):
+Profilo `task`, **esattamente** questi 14 (nessun altro):
 - contesto (lettura): `list_feste`, `get_festa_overview`, `list_commissioni`, `list_persone`
 - task (lettura + scrittura): `list_tasks`, `get_task`, `create_tasks`, `update_task`, `decide_request`, `add_comment`
 - spese (solo lettura): `list_spese`, `get_cassa`
+- agenda (lettura + scrittura, solo admin scrivono): `list_appuntamenti`, `upsert_appuntamento` (decisione di Alessio, 10/12/2026; spec `docs/specs/calendario-interno.md`)
 
 Esclusi dal profilo `task`: `create_spesa`, `decide_spese`, `register_entrata`, `list_programma`, `get_sito`, `upsert_evento`,
 `publish_avviso`, `set_avviso_visibile`, `set_modalita_festa`, `update_pagina_festa`, `update_testi_sito`.

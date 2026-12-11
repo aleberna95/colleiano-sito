@@ -6,15 +6,18 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatoVuoto } from "@/components/comuni";
 import { Avviso, Caricamento } from "@/components/stato";
+import { CardProssimo, useOra } from "@/components/agenda";
 import { IstruzioniInstallazione } from "@/components/pwa";
 import { ListaSpese } from "@/components/spesa-riga";
 import { ListaTask } from "@/components/task-riga";
 import { useUtente } from "@/lib/auth-context";
+import { fineAppuntamento, giornoPiu, partecipo } from "@/lib/agenda";
+import { useAppuntamenti } from "@/lib/data/appuntamenti";
 import { useMovimenti } from "@/lib/data/spese";
 import { useTasks } from "@/lib/data/tasks";
 import { useFesta } from "@/lib/festa-context";
 import { formatData, formatEuro, giorniAlla } from "@/lib/format";
-import { commissioniPerSpesa, commissioniPerTask, permessiTask, puoDecidereSpesa } from "@/lib/permissions";
+import { commissioniPerSpesa, commissioniPerTask, permessiTask, puoDecidereSpesa, puoGestireAppuntamenti } from "@/lib/permissions";
 import { chiaveUrl, crediti } from "@/lib/spese";
 import { aperto, ordinaPerScadenza } from "@/lib/tasks";
 
@@ -24,6 +27,8 @@ export default function LeMieCose() {
   const { festa, festaId, commissioni, membri, io } = useFesta();
   const stato = useTasks(festaId);
   const soldi = useMovimenti(festaId);
+  const agenda = useAppuntamenti(festaId);
+  const ora = useOra();
   const giorni = festa.dataFesta ? giorniAlla(festa.dataFesta) : undefined;
   const base = `/gestione/f/${festa.slug}`;
 
@@ -40,6 +45,13 @@ export default function LeMieCose() {
     ),
   );
   const puoCreare = commissioniPerTask(io, festa, commissioni).length > 0;
+
+  // In agenda: fino a 2 appuntamenti che mi riguardano nei prossimi 7 giorni (non annullati, non finiti).
+  const limite = giornoPiu(ora, 6);
+  const inAgenda = (agenda.stato === "ok" ? agenda.dati : [])
+    .filter((a) => !a.annullato && partecipo(a, io.uid) && fineAppuntamento(a).getTime() > ora.getTime() && giornoPiu(a.inizio.toDate()) <= limite)
+    .slice(0, 2);
+  const inEvidenza = inAgenda[0] && [giornoPiu(ora), giornoPiu(ora, 1)].includes(giornoPiu(inAgenda[0].inizio.toDate()));
 
   const movimenti = soldi.stato === "ok" ? soldi.dati : [];
   const unicoAdmin = io.superadmin && !membri.some((m) => m.attivo && m.ruoloFesta === "admin" && m.uid !== io.uid);
@@ -63,6 +75,30 @@ export default function LeMieCose() {
 
       {stato.stato === "caricamento" && <Caricamento />}
       {stato.stato === "errore" && <Avviso tipo="errore">Non riesco a caricare i task. Controlla la connessione e riprova.</Avviso>}
+
+      {inAgenda.length > 0 && (
+        <section className="flex flex-col gap-3" aria-labelledby="in-agenda">
+          <h2 id="in-agenda" className="text-2xl">In agenda</h2>
+          {inAgenda.map((a, i) => (
+            <CardProssimo
+              key={a.id}
+              a={a}
+              ora={ora}
+              slug={festa.slug}
+              commissioni={commissioni}
+              puoAvvisare={i === 0 && puoGestireAppuntamenti(io, festa)}
+              evidenza={i === 0 && !!inEvidenza}
+              compatta
+            />
+          ))}
+          <Button asChild size="lg" variant="outline">
+            <Link href={`${base}/agenda`}>
+              <CalendarDays aria-hidden />
+              Vedi tutta l&apos;agenda
+            </Link>
+          </Button>
+        </section>
+      )}
 
       {(daGestire.length > 0 || daApprovare > 0) && (
         <section className="flex flex-col gap-3" aria-labelledby="da-gestire">

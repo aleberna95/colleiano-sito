@@ -2,7 +2,8 @@
 
 import { Suspense, useState } from "react";
 import { useParams } from "next/navigation";
-import { Ban, Check, CircleSlash, Pause, Pencil, Play, RotateCcw, Undo2, UserCheck, X } from "lucide-react";
+import { Ban, CalendarPlus, Check, CircleSlash, Pause, Pencil, Play, RotateCcw, Undo2, UserCheck, X } from "lucide-react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Campo } from "@/components/campo";
@@ -13,7 +14,7 @@ import { Checklist, Commenti, LinkEAllegati, StoricoTask } from "@/components/ta
 import { aggiornaTask, useTasks } from "@/lib/data/tasks";
 import { useFesta } from "@/lib/festa-context";
 import { dataDaInput, dataPerInput, formatGiorno } from "@/lib/format";
-import { assegnabili, permessiTask } from "@/lib/permissions";
+import { assegnabili, permessiTask, puoGestireAppuntamenti } from "@/lib/permissions";
 import type { Membro, StatoTask } from "@/lib/schemas";
 import type { Modifiche } from "@/lib/scritture/tasks";
 import { modificheAzione, NOMI_STATO, type TaskConId } from "@/lib/tasks";
@@ -60,10 +61,10 @@ function TaskDettaglio() {
 }
 
 function Riepilogo({ task }: { task: TaskConId }) {
-  const { festa, commissioni, nomeDi } = useFesta();
+  const { festa, commissioni, nomeDi, io } = useFesta();
   const comm = commissioni.find((c) => c.id === task.commissioneId);
   const [modifica, setModifica] = useState(false);
-  const permessi = permessiTask(useFesta().io, festa, task);
+  const permessi = permessiTask(io, festa, task);
 
   return (
     <Card>
@@ -105,6 +106,14 @@ function Riepilogo({ task }: { task: TaskConId }) {
           </Button>
         )}
         {modifica && <ModificaDati task={task} spostaCommissione={permessi.spostaCommissione} onFine={() => setModifica(false)} />}
+        {puoGestireAppuntamenti(io, festa) && (
+          <Button asChild variant="ghost" size="lg">
+            <Link href={`/gestione/f/${festa.slug}/agenda/nuovo?taskId=${task.id}&commissioneId=${task.commissioneId}`}>
+              <CalendarPlus aria-hidden />
+              Fissa un appuntamento
+            </Link>
+          </Button>
+        )}
         <BottoneWhatsApp
           testo={testi.condividiTask({
             titolo: task.titolo,
