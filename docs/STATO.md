@@ -162,14 +162,8 @@ Fatto sul ramo `mcp-profili`: la pagina "Collegamenti a Claude" mostra l'indiriz
 Fatto sul ramo `mcp-profili`: chi è admin attivo di una festa ha l'accesso a Claude (profilo `task`), il superadmin il profilo `completo`, senza lanciare `accesso-claude`. `accessoClaude` ha tre stati (`true` eccezione, `false` blocco, assente automatico); lo script ha il nuovo `--auto`. Dopo il deploy nessun comando da lanciare per gli admin. Spec: `docs/specs/mcp-accesso-automatico-admin.md`. Nessun cambio di regole Firestore né di indici.
 
 ## Agenda interna (10/12/2026)
-Spec: `docs/specs/calendario-interno.md`. Stato: **fatta sul ramo di lavoro, non pubblicata** (nessun push, nessun deploy). Fatto: schema Zod e permesso `puoGestireAppuntamenti`; regole di `feste/{f}/appuntamenti/{id}` (lettura ai membri, scrittura ai soli admin, niente delete) con test della matrice e parità con `lib/permissions.ts`; `lib/scritture/appuntamenti.ts`, `lib/agenda.ts` (voci, striscia, mese, `.ics`) e testi WhatsApp di promemoria, annullamento e cambio; barra a 5 voci con pallino e pagina Agenda (Prossimo, striscia dei giorni, mese, elenco, filtri), dettaglio con `.ics`, form nuovo/modifica, link dal task, sezione "In agenda" nella home; tool MCP `list_appuntamenti` e `upsert_appuntamento` (profilo `task` a 14 tool, `completo` a 25) e `prossimiAppuntamenti` in `get_festa_overview`; e2e `tests/e2e/agenda.spec.ts`.
-Da fare da Alessio (regole PRIMA del push):
-```
-pnpm check && pnpm test:rules && pnpm test:mcp
-pnpm exec firebase deploy --only firestore:rules --project prod
-git push origin main   # App Hosting pubblica UI + /mcp
-```
-Dopo il deploy, in Claude: "Aggiorna/ricollega il connettore Colleiano" se i tool nuovi non compaiono.
+Spec: `docs/specs/calendario-interno.md`. Stato: **pubblicata l'11/12/2026** (regole Firestore pubblicate, poi merge della PR #1 su `main`; CI verde, App Hosting online). Fatto: schema Zod e permesso `puoGestireAppuntamenti`; regole di `feste/{f}/appuntamenti/{id}` (lettura ai membri, scrittura ai soli admin, niente delete) con test della matrice e parità con `lib/permissions.ts`; `lib/scritture/appuntamenti.ts`, `lib/agenda.ts` (voci, striscia, mese, `.ics`) e testi WhatsApp di promemoria, annullamento e cambio; barra a 5 voci con pallino e pagina Agenda (Prossimo, striscia dei giorni, mese, elenco, filtri), dettaglio con `.ics`, form nuovo/modifica, link dal task, sezione "In agenda" nella home; tool MCP `list_appuntamenti` e `upsert_appuntamento` (profilo `task` a 14 tool, `completo` a 25) e `prossimiAppuntamenti` in `get_festa_overview`; e2e `tests/e2e/agenda.spec.ts`.
+Da fare da Alessio: provare l'Agenda in produzione dal telefono; in Claude ricollegare il connettore Colleiano se `list_appuntamenti` e `upsert_appuntamento` non compaiono.
 
 ## Problemi aperti
 - PC con 8 GB di RAM (spesso <1 GB liberi): test lenti, a volte crash della build. Chiudere programmi pesanti prima di `pnpm test:e2e`.
