@@ -34,9 +34,9 @@ italiano semplice per persone non tecniche. Usa i componenti già presenti (`Car
 ### 2.2 Card "Cosa puoi fare da Claude"
 Dipende dal profilo, calcolato sul client con `profiloDa({ profiloClaude: profilo.profiloClaude, superadmin })`
 (`profiloDa` da `@/lib/mcp/profili`, modulo puro; `superadmin` da `useUtente()`).
-- `task`: "Puoi leggere, creare e assegnare task, cambiarne lo stato, accettare o rifiutare le richieste e commentare.
+- `task`: "Puoi leggere, creare e assegnare task, cambiarne lo stato, accettare o rifiutare le richieste e commentare. Puoi anche consultare l'agenda e i verbali delle riunioni (gli admin li possono scrivere).
   Le spese e la cassa le puoi solo consultare. Per segnare o approvare spese e per il sito pubblico usa il gestionale."
-- `completo`: "Hai l'accesso completo: task, spese (anche approvazioni ed entrate) e sito pubblico."
+- `completo`: "Hai l'accesso completo: task, agenda, verbali, spese (anche approvazioni ed entrate) e sito pubblico."
 - In entrambi: "Claude agisce con i tuoi permessi: non può fare niente che tu non possa fare nel gestionale.
   Prima di scrivere ti chiede conferma. I messaggi WhatsApp te li propone, non li manda mai da solo."
 

@@ -60,8 +60,8 @@ export function CosaPuoiFare({ profilo }: { profilo: ProfiloClaude }) {
         <h2 className="font-heading text-xl text-colleiano-forest">Cosa puoi fare da Claude</h2>
         <p>
           {profilo === "completo"
-            ? "Hai l'accesso completo: task, spese (anche approvazioni ed entrate) e sito pubblico."
-            : "Puoi leggere, creare e assegnare task, cambiarne lo stato, accettare o rifiutare le richieste e commentare. Le spese e la cassa le puoi solo consultare. Per segnare o approvare spese e per il sito pubblico usa il gestionale."}
+            ? "Hai l'accesso completo: task, agenda, verbali, spese (anche approvazioni ed entrate) e sito pubblico."
+            : "Puoi leggere, creare e assegnare task, cambiarne lo stato, accettare o rifiutare le richieste e commentare. Puoi anche consultare l'agenda e i verbali delle riunioni (gli admin li possono scrivere). Le spese e la cassa le puoi solo consultare. Per segnare o approvare spese e per il sito pubblico usa il gestionale."}
         </p>
         <p>
           Claude agisce con i tuoi permessi: non può fare niente che tu non possa fare nel gestionale. Prima di scrivere ti chiede conferma. I messaggi

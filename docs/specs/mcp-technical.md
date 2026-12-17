@@ -373,3 +373,6 @@ Ogni persona abilitata ha un profilo (`completo` o `task`) che decide quali tool
 
 ### Aggiunta: agenda interna (10/12/2026)
 Due tool in `lib/mcp/tools/agenda.ts`: `list_appuntamenti` (lettura, tutti i profili) e `upsert_appuntamento` (scrittura, solo admin della festa, mai cancellazione). Totale 25 tool (`completo`), profilo `task` a 14. Date in ora italiana (`yyyy-MM-dd'T'HH:mm`, solo data per "tutto il giorno"). Spec: `docs/specs/calendario-interno.md` §7.
+
+### Aggiunta: verbali delle riunioni (17/12/2026)
+Tre tool in `lib/mcp/tools/verbali.ts`: `list_verbali` e `get_verbale` (lettura, tutti i profili) e `save_verbale` (scrittura, solo admin della festa, mai cancellazione; crea o aggiorna il verbale, crea le task collegate con la stessa logica di `create_tasks` estratta in `creaUnTask` e collega quelle esistenti, un esito per voce). Totale 28 tool (`completo`), profilo `task` a 17. Le istruzioni del server suggeriscono `save_verbale` quando l'utente incolla una minuta. Spec: `docs/specs/verbali.md` §6.
