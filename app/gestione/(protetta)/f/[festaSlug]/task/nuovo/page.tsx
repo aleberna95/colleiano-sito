@@ -12,9 +12,10 @@ import { Campo } from "@/components/campo";
 import { AreaTesto, BottoneWhatsApp, Selezione, TitoloPagina } from "@/components/comuni";
 import { Avviso, Caricamento } from "@/components/stato";
 import { creaTask } from "@/lib/data/tasks";
+import { useVerbale } from "@/lib/data/verbali";
 import { useFesta } from "@/lib/festa-context";
 import { dataDaInput, formatGiorno } from "@/lib/format";
-import { assegnabili, commissioniPerTask, creazioneTask } from "@/lib/permissions";
+import { assegnabili, commissioniPerTask, creazioneTask, isAdmin } from "@/lib/permissions";
 import { taskFormSchema, type Membro, type TaskForm } from "@/lib/schemas";
 import { destinatariRichiesta } from "@/lib/tasks";
 import { linkPagina, testi } from "@/lib/whatsapp";
@@ -33,7 +34,11 @@ export default function NuovoTaskPage() {
 function NuovoTask() {
   const { festa, festaId, commissioni, membri, io } = useFesta();
   const base = `/gestione/f/${festa.slug}`;
-  const iniziale = useSearchParams().get("commissione");
+  const params = useSearchParams();
+  const iniziale = params.get("commissione");
+  // "Nuovo task da questo verbale": il collegamento vale solo per gli admin e per un verbale che esiste (docs/specs/verbali.md §5.3).
+  const verbale = useVerbale(festaId, params.get("verbale") ?? "");
+  const verbaleDelTask = isAdmin(io) && verbale.stato === "ok" ? (verbale.dati ?? undefined) : undefined;
   const [errore, setErrore] = useState<string>();
   const [creato, setCreato] = useState<Creato>();
 
@@ -77,6 +82,7 @@ function NuovoTask() {
         descrizione: v.descrizione || undefined,
         scadenza: v.scadenza ? dataDaInput(v.scadenza) : undefined,
         richiesta,
+        verbaleId: verbaleDelTask?.id,
       });
       setCreato({
         id,
@@ -135,6 +141,14 @@ function NuovoTask() {
                 Apri il task
               </Link>
             </Button>
+            {verbaleDelTask && (
+              <Button asChild variant="outline" size="lg">
+                <Link href={`${base}/verbali/${verbaleDelTask.id}`}>
+                  <ArrowRight aria-hidden />
+                  Torna al verbale
+                </Link>
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="lg"
@@ -154,7 +168,8 @@ function NuovoTask() {
 
   return (
     <>
-      <TitoloPagina titolo="Nuovo task" indietro={`${base}/task`} />
+      <TitoloPagina titolo="Nuovo task" indietro={verbaleDelTask ? `${base}/verbali/${verbaleDelTask.id}` : `${base}/task`} />
+      {verbaleDelTask && <p className="rounded-md bg-colleiano-forest/5 p-3">Nasce dal verbale: {verbaleDelTask.titolo}</p>}
       <Card>
         <CardContent>
           <form onSubmit={onSubmit} className="flex flex-col gap-5" noValidate>
@@ -201,7 +216,7 @@ function NuovoTask() {
             </label>
 
             {errore && <Avviso tipo="errore">{errore}</Avviso>}
-            <Button type="submit" size="lg" disabled={isSubmitting}>
+            <Button type="submit" size="lg" disabled={isSubmitting || (!!params.get("verbale") && verbale.stato === "caricamento")}>
               {tipo === "richiesta" ? <Send aria-hidden /> : <Check aria-hidden />}
               {isSubmitting ? "Salvataggio..." : tipo === "richiesta" ? "Invia la richiesta" : "Crea il task"}
             </Button>

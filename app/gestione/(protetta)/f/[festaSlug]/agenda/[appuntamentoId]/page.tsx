@@ -3,7 +3,7 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Ban, CalendarPlus, ExternalLink, MapPin, Navigation, Pencil, Repeat, Undo2, Video } from "lucide-react";
+import { ArrowLeft, Ban, CalendarPlus, ExternalLink, MapPin, NotebookText, Navigation, Pencil, Repeat, Undo2, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { BottoneWhatsApp, ConfermaAzione, Etichetta, StatoVuoto } from "@/components/comuni";
@@ -12,6 +12,7 @@ import { Avviso, Caricamento } from "@/components/stato";
 import {
   fileIcs,
   fineAppuntamento,
+  giornoPiu,
   linkMaps,
   messaggioAnnullato,
   messaggioPromemoria,
@@ -26,9 +27,10 @@ import {
   type AppuntamentoConId,
 } from "@/lib/data/appuntamenti";
 import { useTasks } from "@/lib/data/tasks";
+import { useVerbali } from "@/lib/data/verbali";
 import { useFesta } from "@/lib/festa-context";
 import { formatGiorno } from "@/lib/format";
-import { puoGestireAppuntamenti } from "@/lib/permissions";
+import { puoGestireAppuntamenti, puoGestireVerbali } from "@/lib/permissions";
 import { NOMI_TIPO_APPUNTAMENTO } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 
@@ -90,6 +92,7 @@ function Dettaglio() {
 function Appuntamento({ a }: { a: AppuntamentoConId }) {
   const { festa, festaId, commissioni, membri, io } = useFesta();
   const tasks = useTasks(festaId);
+  const verbali = useVerbali(festaId);
   const ora = useOra();
   const router = useRouter();
   const creato = useSearchParams().get("creato") === "1";
@@ -99,6 +102,15 @@ function Appuntamento({ a }: { a: AppuntamentoConId }) {
   const link = linkAppuntamento(festa.slug, a.id);
   const puoGestire = puoGestireAppuntamenti(io, festa);
   const finito = fineAppuntamento(a).getTime() <= ora.getTime();
+  // Verbale della riunione: il più recente non eliminato che punta a questo appuntamento (docs/specs/verbali.md §5.1).
+  const verbale = verbali.stato === "ok" ? verbali.dati.find((v) => v.appuntamentoId === a.id) : undefined;
+  const puoScrivereVerbale =
+    verbali.stato === "ok" &&
+    !verbale &&
+    puoGestireVerbali(io, festa) &&
+    ["riunione", "call", "incontro"].includes(a.tipo) &&
+    !a.annullato &&
+    giornoPiu(a.inizio.toDate()) <= giornoPiu(ora);
   const comm = commissioni.find((c) => c.id === a.commissioneId);
   const task = a.taskId && tasks.stato === "ok" ? tasks.dati.find((t) => t.id === a.taskId) : undefined;
   const partecipanti = a.partecipantiUids.map((uid) => {
@@ -203,6 +215,22 @@ function Appuntamento({ a }: { a: AppuntamentoConId }) {
       {errore && <Avviso tipo="errore">{errore}</Avviso>}
 
       <div className="flex flex-col gap-3">
+        {verbale && (
+          <Button asChild size="lg">
+            <Link href={`${base}/verbali/${verbale.id}`}>
+              <NotebookText aria-hidden />
+              Apri il verbale
+            </Link>
+          </Button>
+        )}
+        {puoScrivereVerbale && (
+          <Button asChild size="lg">
+            <Link href={`${base}/verbali/nuovo?appuntamento=${a.id}`}>
+              <NotebookText aria-hidden />
+              Scrivi il verbale
+            </Link>
+          </Button>
+        )}
         {puoGestire && !a.annullato && !finito && (
           <BottoneWhatsApp testo={messaggioPromemoria(a, link, ora)}>Manda promemoria nel gruppo</BottoneWhatsApp>
         )}

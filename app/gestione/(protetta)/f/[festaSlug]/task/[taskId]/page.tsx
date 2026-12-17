@@ -2,7 +2,7 @@
 
 import { Suspense, useState } from "react";
 import { useParams } from "next/navigation";
-import { Ban, CalendarPlus, Check, CircleSlash, Pause, Pencil, Play, RotateCcw, Undo2, UserCheck, X } from "lucide-react";
+import { Ban, CalendarPlus, NotebookText, Check, CircleSlash, Pause, Pencil, Play, RotateCcw, Undo2, UserCheck, X } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,8 +12,11 @@ import { Avviso, Caricamento } from "@/components/stato";
 import { BadgeStato, Scadenza } from "@/components/task-riga";
 import { Checklist, Commenti, LinkEAllegati, StoricoTask } from "@/components/task-sezioni";
 import { aggiornaTask, useTasks } from "@/lib/data/tasks";
+import { useVerbale } from "@/lib/data/verbali";
 import { useFesta } from "@/lib/festa-context";
-import { dataDaInput, dataPerInput, formatGiorno } from "@/lib/format";
+import { dataDaInput, dataPerInput, formatGiorno, FUSO } from "@/lib/format";
+import { format } from "date-fns";
+import { TZDate } from "@date-fns/tz";
 import { assegnabili, permessiTask, puoGestireAppuntamenti } from "@/lib/permissions";
 import type { Membro, StatoTask } from "@/lib/schemas";
 import type { Modifiche } from "@/lib/scritture/tasks";
@@ -69,6 +72,7 @@ function Riepilogo({ task }: { task: TaskConId }) {
   return (
     <Card>
       <CardContent className="flex flex-col gap-3">
+        <NatoDalVerbale task={task} />
         <div className="flex flex-wrap items-center gap-2">
           <BadgeStato stato={task.stato} />
           {comm && <Etichetta colore={comm.colore}>{comm.nome}</Etichetta>}
@@ -126,6 +130,22 @@ function Riepilogo({ task }: { task: TaskConId }) {
         />
       </CardContent>
     </Card>
+  );
+}
+
+/** "Nato dal verbale del 17/12 · Titolo": non si mostra se il verbale è eliminato o non si trova (docs/specs/verbali.md §5.1). */
+function NatoDalVerbale({ task }: { task: TaskConId }) {
+  const { festa, festaId } = useFesta();
+  const verbale = useVerbale(festaId, task.verbaleId ?? "");
+  if (!task.verbaleId || verbale.stato !== "ok" || !verbale.dati) return null;
+  return (
+    <Link
+      href={`/gestione/f/${festa.slug}/verbali/${verbale.dati.id}`}
+      className="inline-flex min-h-12 items-center gap-2 self-start text-colleiano-forest underline underline-offset-4"
+    >
+      <NotebookText className="size-5 shrink-0" aria-hidden />
+      Nato dal verbale del {format(new TZDate(verbale.dati.giorno.toDate(), FUSO), "d/M")} · {verbale.dati.titolo}
+    </Link>
   );
 }
 
