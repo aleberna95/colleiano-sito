@@ -211,3 +211,8 @@ export const puoModificareProgramma = (io: Io, festa: Pick<Festa, "stato">) => s
 
 /** Appuntamenti interni (agenda): li gestiscono gli admin della festa. */
 export const puoGestireAppuntamenti = (io: Io, festa: Pick<Festa, "stato">) => scrivibile(io, festa) && isAdmin(io);
+
+// ---- Verbali ----
+
+/** Verbali delle riunioni: li scrivono gli admin della festa. */
+export const puoGestireVerbali = (io: Io, festa: Pick<Festa, "stato">) => scrivibile(io, festa) && isAdmin(io);

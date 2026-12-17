@@ -9,6 +9,8 @@ export type NuovoTask = Pick<Task, "titolo" | "commissioneId" | "responsabileUid
   descrizione?: string;
   scadenza?: Date;
   richiesta: boolean;
+  /** Il verbale da cui nasce (solo admin: lo controllano le regole). */
+  verbaleId?: string;
 };
 
 export async function creaTask(db: Firestore, festaId: string, uid: string, t: NuovoTask): Promise<string> {
@@ -25,6 +27,7 @@ export async function creaTask(db: Firestore, festaId: string, uid: string, t: N
     ...(t.richiesta && { richiestoDa: uid }),
     ...(t.descrizione && { descrizione: t.descrizione }),
     ...(t.scadenza && { scadenza: t.scadenza }),
+    ...(t.verbaleId && { verbaleId: t.verbaleId }),
     createdAt: ora,
     createdBy: uid,
     updatedAt: ora,

@@ -30,6 +30,7 @@ export const taskSchema = auditSchema.extend({
     z.object({ id: z.string(), testo: z.string().trim().min(1), fatto: z.boolean() }),
   ),
   link: z.array(z.object({ titolo: z.string().trim().min(1), url: z.url() })),
+  verbaleId: z.string().min(1).optional(), // il verbale da cui è nato o a cui è collegato (docs/specs/verbali.md)
   eliminato: z.boolean(),
 });
 export type Task = z.infer<typeof taskSchema>;

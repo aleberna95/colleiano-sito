@@ -10,3 +10,4 @@ export * from "./storico";
 export * from "./sito";
 export * from "./callable";
 export * from "./appuntamento";
+export * from "./verbale";

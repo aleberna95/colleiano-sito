@@ -114,4 +114,17 @@ export const testi = {
     `Cambio di programma: ${p.titolo}\nOra è ${p.quando.charAt(0).toLowerCase() + p.quando.slice(1)}` +
     (p.luogo ? `\nDove: ${p.luogo}` : "") +
     `\n\nDettagli: ${p.link}`,
+
+  // Verbali (docs/specs/verbali.md §4): si mandano al gruppo, senza destinatario.
+  verbaleCondiviso: (p: { titolo: string; giorno: string; decisioni: string[]; puntiAperti: number; link: string }) => {
+    const MAX = 10;
+    const mostrate = p.decisioni.slice(0, MAX).map((d) => `• ${d}`);
+    if (p.decisioni.length > MAX) mostrate.push(`…e altre ${p.decisioni.length - MAX}`);
+    return (
+      `📋 Verbale: ${p.titolo} (${p.giorno})\n\n` +
+      (mostrate.length ? `Decisioni:\n${mostrate.join("\n")}\n\n` : "") +
+      `Punti aperti: ${p.puntiAperti}\n` +
+      `Leggi tutto: ${p.link}`
+    );
+  },
 };
