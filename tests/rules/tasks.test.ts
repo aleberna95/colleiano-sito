@@ -4,6 +4,7 @@ import {
   addDoc,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDocs,
   serverTimestamp,
@@ -196,6 +197,58 @@ describe("modificare (SPEC 4.7 n.4, n.5, n.6)", () => {
     await assertFails(modifica("admin", "daRef", { stato: "in_corso", responsabileUid: null }));
     await assertFails(modifica("admin", "daRef", { createdBy: "admin" }));
     await assertFails(modifica("admin", "richiesta", { richiestoDa: "admin" }));
+  });
+});
+
+describe("collegamento a un verbale (docs/specs/verbali.md §3.4)", () => {
+  it("l'admin crea un task con verbaleId; referente, componente e richiedente no", async () => {
+    await assertSucceeds(crea("admin", { responsabileUid: "comp", verbaleId: "v1" }));
+    await assertFails(crea("ref", { responsabileUid: "comp", verbaleId: "v1" }));
+    await assertFails(crea("comp", { responsabileUid: "comp2", verbaleId: "v1" }));
+    await assertFails(crea("comp", { verbaleId: "v1" }));
+    await assertFails(richiesta("cucina", { verbaleId: "v1" }));
+    // senza verbaleId restano possibili
+    await assertSucceeds(crea("ref", { responsabileUid: "comp" }));
+  });
+
+  it("verbaleId deve essere una stringa breve", async () => {
+    await assertFails(crea("admin", { responsabileUid: "comp", verbaleId: 5 }));
+    await assertFails(crea("admin", { responsabileUid: "comp", verbaleId: "x".repeat(101) }));
+  });
+
+  it("l'admin aggiunge e toglie verbaleId su un task esistente", async () => {
+    await assertSucceeds(modifica("admin", "daRef", { verbaleId: "v1" }));
+    await assertSucceeds(modifica("admin", "daRef", { verbaleId: deleteField() }));
+    await assertSucceeds(modifica("super", "daRef", { verbaleId: "v2" }));
+  });
+
+  it("il referente modifica il titolo ma non cambia verbaleId", async () => {
+    await assertSucceeds(modifica("ref", "daRef", { titolo: "Nuovo titolo" }));
+    await assertFails(modifica("ref", "daRef", { verbaleId: "v1" }));
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), "feste/f1/tasks/daRef"), { ...taskDoc(tasks.daRef), verbaleId: "v1" }),
+    );
+    await assertFails(modifica("ref", "daRef", { verbaleId: "v2" }));
+    await assertFails(modifica("ref", "daRef", { verbaleId: deleteField() }));
+    await assertSucceeds(modifica("ref", "daRef", { titolo: "Ancora" })); // verbaleId resta com'è
+  });
+
+  it("il responsabile cambia lo stato ma non verbaleId (regressione)", async () => {
+    await assertSucceeds(modifica("comp", "daRef", { stato: "in_corso" }));
+    await assertFails(modifica("comp", "daRef", { verbaleId: "v1" }));
+    await assertFails(modifica("comp", "proprio", { verbaleId: "v1" })); // nemmeno su un task che si è dato da solo
+  });
+
+  it("creatore e richiedente non cambiano verbaleId", async () => {
+    await assertFails(modifica("comp", "dato", { verbaleId: "v1" }));
+    await assertFails(modifica("cucina", "richiesta", { verbaleId: "v1" }));
+  });
+
+  it("membro disattivato e festa archiviata: nessun collegamento (tranne il superadmin)", async () => {
+    await assertFails(modifica("spento", "daRef", { verbaleId: "v1" }));
+    await seed("archiviata");
+    await assertFails(modifica("admin", "daRef", { verbaleId: "v1" }));
+    await assertSucceeds(modifica("super", "daRef", { verbaleId: "v1" }));
   });
 });
 

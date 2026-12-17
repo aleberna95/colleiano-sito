@@ -174,13 +174,14 @@ service cloud.firestore {
 
       function taskValido(d) {
         return d.keys().hasOnly(["titolo", "descrizione", "commissioneId", "responsabileUid", "stato", "richiestoDa",
-               "motivoBlocco", "motivoRifiuto", "priorita", "scadenza", "checklist", "link", "eliminato",
+               "motivoBlocco", "motivoRifiuto", "priorita", "scadenza", "checklist", "link", "eliminato", "verbaleId",
                "createdAt", "createdBy", "updatedAt", "updatedBy"])
           && d.keys().hasAll(["titolo", "commissioneId", "responsabileUid", "stato", "priorita", "checklist", "link", "eliminato"])
           && d.titolo is string && d.titolo.size() >= 1 && d.titolo.size() <= 200
           && optString(d, "descrizione", 2000)
           && optString(d, "motivoBlocco", 500)
           && optString(d, "motivoRifiuto", 500)
+          && optString(d, "verbaleId", 100)
           && d.commissioneId is string
           && (d.responsabileUid == null || d.responsabileUid is string)
           && d.stato in ["richiesta", "da_fare", "in_corso", "bloccato", "fatto", "annullato"]
@@ -205,6 +206,8 @@ service cloud.firestore {
       function modificaReferente(d, o) {
         return isReferente(f, o.commissioneId)
           && d.commissioneId == o.commissioneId
+          // Il collegamento a un verbale lo cambiano solo gli admin (docs/specs/verbali.md).
+          && !d.diff(o).affectedKeys().hasAny(["verbaleId"])
           && (d.responsabileUid == o.responsabileUid || puoAssegnare(o.commissioneId, d.responsabileUid));
       }
 
@@ -242,6 +245,8 @@ service cloud.firestore {
           && taskValido(request.resource.data)
           && request.resource.data.eliminato == false
           && commissioneEsiste(request.resource.data.commissioneId)
+          // Il collegamento a un verbale (docs/specs/verbali.md) lo mettono solo gli admin.
+          && (!("verbaleId" in request.resource.data) || isAdmin(f))
           && (
             // Task normale, assegnato a chi posso scegliere.
             (request.resource.data.stato == "da_fare"
@@ -430,6 +435,34 @@ service cloud.firestore {
         allow read: if isMembro(f) || isSuperadmin();
         allow create: if isAdmin(f) && scrivibile(f) && auditCreate() && appuntamentoValido(request.resource.data);
         allow update: if isAdmin(f) && scrivibile(f) && auditUpdate() && appuntamentoValido(request.resource.data)
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["createdAt", "createdBy"]);
+        allow delete: if false;
+      }
+
+      // ---- Verbali delle riunioni (docs/specs/verbali.md): interni, li scrivono gli admin ----
+      // Le regole non hanno cicli: per le liste si controllano tipo e dimensione (come `checklist` dei task);
+      // la forma di ogni elemento ({ id, testo }) la garantisce Zod in app e nei tool MCP.
+      function listaIdTesto(l) { return l is list && l.size() <= 50; }
+      function verbaleValido(d) {
+        return d.keys().hasOnly(["titolo", "giorno", "commissioneId", "presentiUids", "altriPresenti", "testo",
+               "decisioni", "puntiAperti", "appuntamentoId", "eliminato", "createdAt", "createdBy", "updatedAt", "updatedBy"])
+          && d.keys().hasAll(["titolo", "giorno", "presentiUids", "testo", "decisioni", "puntiAperti", "eliminato"])
+          && d.titolo is string && d.titolo.size() >= 1 && d.titolo.size() <= 120
+          && d.giorno is timestamp
+          && (!("commissioneId" in d) || (d.commissioneId is string && commissioneEsiste(d.commissioneId)))
+          && d.presentiUids is list && d.presentiUids.size() <= 40
+          && optString(d, "altriPresenti", 300)
+          && d.testo is string && d.testo.size() <= 20000
+          && listaIdTesto(d.decisioni) && listaIdTesto(d.puntiAperti)
+          && (!("appuntamentoId" in d) || (d.appuntamentoId is string && d.appuntamentoId.size() <= 100
+            && exists(/databases/$(database)/documents/feste/$(f)/appuntamenti/$(d.appuntamentoId))))
+          && d.eliminato is bool;
+      }
+      match /verbali/{id} {
+        allow read: if isMembro(f) || isSuperadmin();
+        allow create: if isAdmin(f) && scrivibile(f) && auditCreate() && verbaleValido(request.resource.data)
+          && request.resource.data.eliminato == false;
+        allow update: if isAdmin(f) && scrivibile(f) && auditUpdate() && verbaleValido(request.resource.data)
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["createdAt", "createdBy"]);
         allow delete: if false;
       }
