@@ -1,6 +1,6 @@
 # Stato del lavoro
 
-> Aggiornato: 05/12/2026. Specifica: `docs/SPEC.md`. Convenzioni e comandi: `CLAUDE.md`.
+> Aggiornato: 18/12/2026. Specifica: `docs/SPEC.md`. Convenzioni e comandi: `CLAUDE.md`.
 
 ## Setup del repo (SPEC 8.0)
 - [x] 1-5. Ramo `sito-2026` (Pages pubblica da lì, colleiano.it ok, confermato da Alessio), `main` ripulito in `legacy-site/`, spec in `docs/SPEC.md`.
@@ -164,6 +164,27 @@ Fatto sul ramo `mcp-profili`: chi è admin attivo di una festa ha l'accesso a Cl
 ## Agenda interna (10/12/2026)
 Spec: `docs/specs/calendario-interno.md`. Stato: **pubblicata l'11/12/2026** (regole Firestore pubblicate, poi merge della PR #1 su `main`; CI verde, App Hosting online). Fatto: schema Zod e permesso `puoGestireAppuntamenti`; regole di `feste/{f}/appuntamenti/{id}` (lettura ai membri, scrittura ai soli admin, niente delete) con test della matrice e parità con `lib/permissions.ts`; `lib/scritture/appuntamenti.ts`, `lib/agenda.ts` (voci, striscia, mese, `.ics`) e testi WhatsApp di promemoria, annullamento e cambio; barra a 5 voci con pallino e pagina Agenda (Prossimo, striscia dei giorni, mese, elenco, filtri), dettaglio con `.ics`, form nuovo/modifica, link dal task, sezione "In agenda" nella home; tool MCP `list_appuntamenti` e `upsert_appuntamento` (profilo `task` a 14 tool, `completo` a 25) e `prossimiAppuntamenti` in `get_festa_overview`; e2e `tests/e2e/agenda.spec.ts`.
 Da fare da Alessio: provare l'Agenda in produzione dal telefono; in Claude ricollegare il connettore Colleiano se `list_appuntamenti` e `upsert_appuntamento` non compaiono.
+
+## Verbali (V1) (17-18/12/2026)
+Spec: `docs/specs/verbali.md`. Stato: **fatto sul ramo `verbali`, NON ancora pubblicato** (regole non deployate, nessun merge su `main`). Decisione di Alessio del 17/12/2026.
+Fatto (un commit per passo della spec §8):
+1. Schemi Zod (`lib/schemas/verbale.ts`, `verbaleId` opzionale sul task), `lib/verbali.ts` (pulizia righe, decisioni recenti, ricerca senza accenti, dati per WhatsApp, resa della minuta), `testi.verbaleCondiviso`, permesso `puoGestireVerbali` (admin, festa non archiviata; superadmin sempre).
+2. Regole Firestore: `feste/{f}/verbali/{id}` (lettura ai membri e al superadmin, scrittura solo admin, mai delete, `eliminato` come flag); `verbaleId` sui task (solo admin lo mettono alla creazione, `modificaReferente` non lo può cambiare; responsabile, creatore e richiedente erano già esclusi). Test `tests/rules/verbali.test.ts` (matrice §2 + parità con `puoGestireVerbali`) e casi `verbaleId` in `tests/rules/tasks.test.ts`.
+3. `lib/scritture/verbali.ts` (creaVerbale, aggiornaVerbale, eliminaVerbale, collegaTaskAlVerbale), `lib/data/verbali.ts` (hook), `NuovoTask.verbaleId`.
+4. UI: Altro → **Verbali** (la barra in basso resta a 5 voci), elenco con riquadro Decisioni, ricerca e chip per commissione; dettaglio (decisioni, punti aperti, task collegate con `TaskRiga`, minuta con elenchi `* `/`- `, Modifica, Condividi nel gruppo, Elimina); form nuovo/modifica (`components/verbale-form.tsx`).
+5. Collegamenti: agenda → "Apri il verbale" / "Scrivi il verbale" (admin, riunione/call/incontro di oggi o passata, non annullata); task → "Nato dal verbale del …"; verbale → "Nuovo task da questo verbale" (`task/nuovo?verbale=<id>`, vale solo per gli admin).
+6. MCP: `list_verbali`, `get_verbale`, `save_verbale` (`lib/mcp/tools/verbali.ts`); la logica di `create_tasks` è estratta in `creaUnTask` (`lib/mcp/tools/tasks.ts`) e condivisa. Profilo `task` = 17 tool, `completo` = 28; istruzioni del server aggiornate; documentazione (CLAUDE.md, `mcp-profili.md`, `mcp-technical.md`, `mcp-guida-collegamento.md`, `components/claude-guida.tsx`).
+7. e2e `tests/e2e/verbali.spec.ts` (admin: da riunione passata a verbale, task nata dal verbale, decisione nel riquadro e nella ricerca, modifica, elimina; membro in sola lettura; festa archiviata; ruolo perso con il form aperto) e pagine vuote in `accessibilita.spec.ts`.
+Nessun indice nuovo: `firestore.indexes.json` non è cambiato (verbali ordinati e filtrati nel client; task per `verbaleId` con una sola uguaglianza).
+Scelte di dettaglio: `datiCondivisione(v, link)` (il link prima della commissione, che non serve al testo); minuta mostrata senza librerie (solo elenchi puntati e paragrafi); `save_verbale` non ha `confirm` (come da spec la conferma si chiede in chat); `testo` accetta solo testo (il riferimento a file `sha256:` del connettore non è gestito).
+Test (sandbox Linux, Node 24.24, emulatori `demo-colleiano`, 18/12/2026): `pnpm lint` e `pnpm typecheck` puliti; `pnpm test` 166 verdi; `pnpm test:rules` 160 verdi (8 file, tra cui `verbali.test.ts`); `pnpm test:mcp` 49 verdi; `pnpm test:functions` 28 verdi; e2e Playwright 23 test: 4 verbali + tutti gli altri verdi, tranne 3 che falliscono uguali anche sul commit `814e420` (prima dei verbali) per limiti dell'ambiente senza rete/emulatori: `sito.spec.ts` "punti sulla mappa" e "senza segnale", `spese.spec.ts` rimborso (a Alessio in locale: verificare).
+Nel sandbox gli e2e sono stati lanciati con Chrome di sistema (Chromium di Playwright e Google Fonts non scaricabili), `next build --webpack` e font simulati: non cambia nulla nel repo. In `tests/e2e/tasks.spec.ts` ho aggiunto l'attesa del titolo "Task" prima di cliccare "Nuovo task": con le pagine nuove il test prendeva il link della pagina precedente rimasta montata e nascosta (gara tra navigazione e click, non un errore dell'app).
+**Da fare da Alessio** (nell'ordine):
+1. Dal ramo `verbali`: `pnpm exec firebase deploy --only firestore:rules,firestore:indexes --project prod` (le regole PRIMA di tutto: senza, il form dei verbali e il collegamento delle task falliscono. Gli indici non cambiano, il comando è innocuo).
+2. Merge del ramo `verbali` in `main` e push: App Hosting pubblica la UI e il server MCP (nessuna Function da pubblicare).
+3. In Claude ricollegare il connettore Colleiano se `list_verbali`, `get_verbale` e `save_verbale` non compaiono (la lista dei tool si aggiorna al nuovo collegamento).
+4. Provare dal telefono: Altro → Verbali; da una riunione passata in Agenda "Scrivi il verbale"; "Nuovo task da questo verbale".
+5. Poi (spec §9, non fatto qui) far salvare a Claude via MCP il verbale della riunione Intrattenimento del 17/12/2026 (festa `festa-di-luglio-2027`) con `save_verbale` e `collegaTasks` sulle task create quella sera.
 
 ## Problemi aperti
 - PC con 8 GB di RAM (spesso <1 GB liberi): test lenti, a volte crash della build. Chiudere programmi pesanti prima di `pnpm test:e2e`.

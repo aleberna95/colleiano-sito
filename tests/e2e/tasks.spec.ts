@@ -40,6 +40,8 @@ test("task, richiesta tra commissioni e 'Le mie cose'", async ({ page }) => {
   // Una componente di Cucina chiede qualcosa a Musica
   await entra(page, "gina@test.it");
   await page.getByRole("link", { name: "Task", exact: true }).click();
+  // Si aspetta la pagina nuova: Next tiene montata (nascosta) quella di prima, e il link "Nuovo task" potrebbe essere preso da lì.
+  await expect(page.getByRole("heading", { name: "Task", level: 1 })).toBeVisible();
   await page.getByRole("link", { name: "Nuovo task" }).click();
   await page.getByLabel("Cosa c'è da fare").fill("Servono le casse");
   await page.getByRole("combobox", { name: "Commissione", exact: true }).selectOption({ label: "Musica (richiesta)" });
