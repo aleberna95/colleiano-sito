@@ -62,6 +62,8 @@ test("tutte le pagine principali a 375px sono accessibili", async ({ page }) => 
     ["entrata", `${base}/spese/entrata`],
     ["rimborsi", `${base}/rimborsi`],
     ["rimborsi-persona", `${base}/rimborsi/${encodeURIComponent(`u:${luca}`)}`],
+    ["verbali-vuoto", `${base}/verbali`],
+    ["verbale-nuovo", `${base}/verbali/nuovo`],
     ["altro", `${base}/altro`],
     ["persone", `${base}/persone`],
     ["persona", `${base}/persone/${luca}`],
