@@ -96,7 +96,7 @@ const VOCI = [
   { href: "/spese", label: "Spese", icona: Wallet },
   { href: "/altro", label: "Altro", icona: Menu },
 ];
-const SOTTO_ALTRO = ["/altro", "/persone", "/commissioni", "/impostazioni", "/rimborsi"];
+const SOTTO_ALTRO = ["/altro", "/persone", "/commissioni", "/impostazioni", "/rimborsi", "/verbali"];
 
 /** Pallino sull'Agenda: c'è un appuntamento non annullato, non ancora finito, oggi o domani, che mi riguarda. */
 function usePallinoAgenda(): boolean {

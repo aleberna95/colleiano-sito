@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Bot, ChevronRight, Globe, HandCoins, KeyRound, Layers, Settings, ShieldCheck, Users } from "lucide-react";
+import { Bot, ChevronRight, Globe, HandCoins, KeyRound, Layers, NotebookText, Settings, ShieldCheck, Users } from "lucide-react";
 import { TitoloPagina } from "@/components/comuni";
 import { useUtente } from "@/lib/auth-context";
 import { useFesta } from "@/lib/festa-context";
@@ -13,6 +13,7 @@ export default function AltroPage() {
   const { profilo, superadmin } = useUtente();
   const base = `/gestione/f/${festa.slug}`;
   const voci = [
+    { href: `${base}/verbali`, label: "Verbali", icona: NotebookText },
     { href: `${base}/rimborsi`, label: "Rimborsi", icona: HandCoins },
     { href: `${base}/commissioni`, label: "Commissioni", icona: Layers },
     { href: `${base}/persone`, label: "Persone", icona: Users },
