@@ -6,8 +6,8 @@ const { PROFILI_CLAUDE, TOOL_PROFILO_TASK, accessoDa, profiloDa } = await import
 const { ALL_TOOLS, toolsPerProfilo } = await import("@/lib/mcp/tools/registry");
 
 const TASK_ATTESI = [
-  "add_comment", "create_tasks", "decide_request", "get_cassa", "get_festa_overview", "get_task",
-  "list_appuntamenti", "list_commissioni", "list_feste", "list_persone", "list_spese", "list_tasks", "update_task", "upsert_appuntamento",
+  "add_comment", "create_tasks", "decide_request", "get_cassa", "get_festa_overview", "get_task", "get_verbale",
+  "list_appuntamenti", "list_commissioni", "list_feste", "list_persone", "list_spese", "list_tasks", "list_verbali", "save_verbale", "update_task", "upsert_appuntamento",
 ].sort();
 const ESCLUSI = [
   "create_spesa", "decide_spese", "register_entrata", "list_programma", "get_sito", "upsert_evento",
@@ -55,11 +55,11 @@ describe("toolsPerProfilo", () => {
     for (const n of TOOL_PROFILO_TASK) expect(nomi).toContain(n);
     expect(new Set(TOOL_PROFILO_TASK).size).toBe(TOOL_PROFILO_TASK.length);
   });
-  it("completo ha tutti i 25 tool", () => {
+  it("completo ha tutti i 28 tool", () => {
     expect(toolsPerProfilo("completo")).toHaveLength(ALL_TOOLS.length);
-    expect(ALL_TOOLS).toHaveLength(25);
+    expect(ALL_TOOLS).toHaveLength(28);
   });
-  it("task ha esattamente i 14 tool della spec", () => {
+  it("task ha esattamente i 17 tool della spec", () => {
     expect(toolsPerProfilo("task").map((t) => t.definition.name).sort()).toEqual(TASK_ATTESI);
   });
   it("nessun tool escluso è nel profilo task", () => {
@@ -67,8 +67,8 @@ describe("toolsPerProfilo", () => {
     for (const n of ESCLUSI) expect(task).not.toContain(n);
     for (const n of ESCLUSI) expect(nomi).toContain(n); // i nomi esclusi esistono davvero
   });
-  it("i tool di scrittura del profilo task sono solo task, commenti e agenda", () => {
+  it("i tool di scrittura del profilo task sono solo task, commenti, agenda e verbali", () => {
     const scrittura = toolsPerProfilo("task").filter((t) => t.write).map((t) => t.definition.name).sort();
-    expect(scrittura).toEqual(["add_comment", "create_tasks", "decide_request", "update_task", "upsert_appuntamento"]);
+    expect(scrittura).toEqual(["add_comment", "create_tasks", "decide_request", "save_verbale", "update_task", "upsert_appuntamento"]);
   });
 });

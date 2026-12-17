@@ -537,3 +537,182 @@ describe("agenda", () => {
     }
   });
 });
+
+describe("verbali", () => {
+  const vb = () => docs(`feste/${festaId}/verbali`);
+  const tk = () => docs(`feste/${festaId}/tasks`);
+
+  /** Un task già esistente (creato dall'admin) da collegare. */
+  async function taskEsistente(titolo = "Lista sponsor") {
+    const r = await chiama(anna, "create_tasks", { tasks: [{ titolo, commissione: "Allestimento", responsabile: "dora" }] });
+    return r.dati.esiti[0].id as string;
+  }
+
+  it("flusso: l'admin salva con 2 nuove task e 1 collegata; get_verbale le restituisce tutte e 3", async () => {
+    const esistente = await taskEsistente();
+    const r = await chiama(anna, "save_verbale", {
+      titolo: "Riunione intrattenimento",
+      giorno: "2026-12-17",
+      commissione: "Allestimento",
+      presenti: ["carlo", "Simone"],
+      altriPresenti: "Stefano",
+      testo: "Minuta\n* uno\n* due",
+      decisioni: ["Festa sabato 3 luglio 2027", "  ", "Il concerto si ridimensiona in base agli sponsor"],
+      puntiAperti: ["Parcheggi", "Piano di sicurezza"],
+      nuoveTasks: [
+        { titolo: "Trekking", commissione: "Allestimento", responsabile: "dora" },
+        { titolo: "Lancio della scopa", commissione: "Allestimento", responsabile: "carlo", scadenza: "2027-05-01" },
+      ],
+      collegaTasks: [esistente],
+    });
+    expect(r.ok, r.errore).toBe(true);
+    expect(r.dati.verbale).toMatchObject({ creato: true, titolo: "Riunione intrattenimento", giorno: "2026-12-17", decisioni: 2, puntiAperti: 2 });
+    expect(r.dati.verbale.link).toMatch(/^https:\/\/colleiano\.it\/gestione\/f\/.+\/verbali\/.+/);
+    expect(r.dati.tasks).toMatchObject({ create: 2, collegate: 1, errori: 0 });
+    expect(r.dati.whatsapp.condividi).toMatch(/^https:\/\/wa\.me\/\?text=/);
+    expect(decodeURIComponent(r.dati.whatsapp.condividi)).toContain("Festa sabato 3 luglio 2027");
+
+    const id = r.dati.verbale.id;
+    const [salvato] = await vb();
+    expect(salvato).toMatchObject({ id, titolo: "Riunione intrattenimento", eliminato: false, altriPresenti: "Stefano, Simone", commissioneId: commA });
+    expect(salvato.presentiUids).toEqual([carlo.uid]);
+    expect(salvato.decisioni.map((d: any) => d.testo)).toEqual(["Festa sabato 3 luglio 2027", "Il concerto si ridimensiona in base agli sponsor"]);
+    expect(salvato.decisioni.every((d: any) => d.id.length >= 1)).toBe(true);
+    expect((await tk()).filter((t) => t.verbaleId === id)).toHaveLength(3);
+
+    const g = await chiama(carlo, "get_verbale", { verbaleId: id });
+    expect(g.ok, g.errore).toBe(true);
+    expect(g.dati).toMatchObject({ id, titolo: "Riunione intrattenimento", commissione: "Allestimento", presenti: ["carlo"], altriPresenti: "Stefano, Simone", appuntamento: null });
+    expect(g.dati.testo).toContain("* uno");
+    expect(g.dati.tasks.map((t: any) => t.titolo).sort()).toEqual(["Lancio della scopa", "Lista sponsor", "Trekking"]);
+    expect(g.dati.tasks[0]).toMatchObject({ statoInParole: expect.any(String), link: expect.stringMatching(/\/task\//) });
+  });
+
+  it("aggiornamento con verbaleId: cambia solo i campi passati; decisioni sostituisce l'elenco", async () => {
+    const c = await chiama(anna, "save_verbale", { titolo: "Prima", giorno: "2026-12-17", testo: "Testo", decisioni: ["A", "B"], puntiAperti: ["P"] });
+    const id = c.dati.verbale.id;
+    const u = await chiama(anna, "save_verbale", { verbaleId: id, titolo: "Dopo", decisioni: ["C"] });
+    expect(u.ok, u.errore).toBe(true);
+    expect(u.dati.verbale).toMatchObject({ id, creato: false, titolo: "Dopo", decisioni: 1, puntiAperti: 1 });
+    const [v] = await vb();
+    expect(v).toMatchObject({ titolo: "Dopo", testo: "Testo", giorno: expect.anything() });
+    expect(v.decisioni.map((d: any) => d.testo)).toEqual(["C"]);
+    expect(v.puntiAperti.map((d: any) => d.testo)).toEqual(["P"]);
+    expect(v.updatedBy).toBe(anna.uid);
+    expect(v.createdBy).toBe(anna.uid);
+
+    // commissione: null la toglie; una commissione la rimette
+    await chiama(anna, "save_verbale", { verbaleId: id, commissione: "Cucina" });
+    expect((await vb())[0].commissioneId).toBe(commB);
+    await chiama(anna, "save_verbale", { verbaleId: id, commissione: null });
+    expect((await vb())[0].commissioneId).toBeUndefined();
+
+    // senza contenuto non si salva
+    const vuoto = await chiama(anna, "save_verbale", { verbaleId: id, testo: "", decisioni: [], puntiAperti: [] });
+    expect(vuoto.errore).toMatch(/^DATI_NON_VALIDI.*almeno la minuta o una decisione/);
+    const inesistente = await chiama(anna, "save_verbale", { verbaleId: "nonesiste", titolo: "x" });
+    expect(inesistente.errore).toMatch(/^NON_TROVATO/);
+  });
+
+  it("creazione senza titolo o giorno: DATI_MANCANTI", async () => {
+    expect((await chiama(anna, "save_verbale", { giorno: "2026-12-17", testo: "x" })).errore).toMatch(/^DATI_MANCANTI/);
+    expect((await chiama(anna, "save_verbale", { titolo: "x", testo: "x" })).errore).toMatch(/^DATI_MANCANTI/);
+    expect(await vb()).toHaveLength(0);
+  });
+
+  it("collegaTasks: errore sul singolo, task di un altro verbale spostato e segnalato", async () => {
+    const t = await taskEsistente("Spostami");
+    const v1 = await chiama(anna, "save_verbale", { titolo: "Primo", giorno: "2026-12-10", decisioni: ["x"], collegaTasks: [t] });
+    expect(v1.dati.tasks.esiti[0]).toMatchObject({ esito: "collegato" });
+    const v2 = await chiama(anna, "save_verbale", { titolo: "Secondo", giorno: "2026-12-17", decisioni: ["y"], collegaTasks: [t, "inesistente"] });
+    expect(v2.dati.tasks).toMatchObject({ collegate: 1, errori: 1 });
+    expect(v2.dati.tasks.esiti[0].nota).toMatch(/^spostato dal verbale del 10 dicembre 2026 \(Primo\)/);
+    expect(v2.dati.tasks.esiti[1].errore).toMatch(/^NON_TROVATO/);
+    expect((await tk()).find((x) => x.id === t)!.verbaleId).toBe(v2.dati.verbale.id);
+    const g1 = await chiama(anna, "get_verbale", { verbaleId: v1.dati.verbale.id });
+    expect(g1.dati.tasks).toHaveLength(0);
+  });
+
+  it("nuoveTasks: gli errori sono per voce (commissione inesistente) e il verbale resta salvato", async () => {
+    const r = await chiama(anna, "save_verbale", {
+      titolo: "Con errori", giorno: "2026-12-17", decisioni: ["x"],
+      nuoveTasks: [{ titolo: "Buono", commissione: "Cucina", responsabile: "bruno" }, { titolo: "Cattivo", commissione: "Cantina" }],
+    });
+    expect(r.ok).toBe(true);
+    expect(r.dati.tasks).toMatchObject({ create: 1, errori: 1 });
+    expect(r.dati.tasks.esiti[1].errore).toMatch(/^NON_TROVATO/);
+    expect(await vb()).toHaveLength(1);
+  });
+
+  it("presenti: nome o uid riconosciuti, i nomi sconosciuti vanno in altriPresenti senza duplicati", async () => {
+    const r = await chiama(anna, "save_verbale", { titolo: "Presenti", giorno: "2026-12-17", testo: "x", presenti: ["dora", carlo.uid, "Simone"], altriPresenti: "Stefano" });
+    expect(r.ok, r.errore).toBe(true);
+    const [v] = await vb();
+    expect([...v.presentiUids].sort()).toEqual([carlo.uid, dora.uid].sort());
+    expect(v.altriPresenti).toBe("Stefano, Simone");
+    // aggiornando di nuovo con gli stessi nomi non si duplicano
+    await chiama(anna, "save_verbale", { verbaleId: v.id, presenti: ["dora", "Simone"] });
+    expect((await vb())[0].altriPresenti).toBe("Stefano, Simone");
+    expect((await vb())[0].presentiUids).toEqual([dora.uid]);
+  });
+
+  it("appuntamentoId deve esistere; con un appuntamento valido lo collega", async () => {
+    expect((await chiama(anna, "save_verbale", { titolo: "x", giorno: "2026-12-17", testo: "x", appuntamentoId: "nonesiste" })).errore).toMatch(/^NON_TROVATO/);
+    const a = await chiama(anna, "upsert_appuntamento", { titolo: "Riunione", giorno: "2026-12-17", ora: "21:00" });
+    const r = await chiama(anna, "save_verbale", { titolo: "Con agenda", giorno: "2026-12-17", testo: "x", appuntamentoId: a.dati.appuntamento.id });
+    expect(r.ok, r.errore).toBe(true);
+    const g = await chiama(carlo, "get_verbale", { verbaleId: r.dati.verbale.id });
+    expect(g.dati.appuntamento).toMatchObject({ id: a.dati.appuntamento.id, titolo: "Riunione", link: expect.stringMatching(/\/agenda\//) });
+  });
+
+  it("permessi: il membro (anche referente) riceve NON_PERMESSO e non scrive; la festa archiviata blocca l'admin ma non il superadmin", async () => {
+    for (const p of [carlo, rita]) {
+      const no = await chiama(p, "save_verbale", { titolo: "Hackerato", giorno: "2026-12-17", testo: "x" });
+      expect(no.ok).toBe(false);
+      expect(no.errore).toMatch(/^NON_PERMESSO/);
+    }
+    expect(await vb()).toHaveLength(0);
+
+    const slug = (await chiama(sa, "list_feste")).dati.find((f: any) => f.id === festaId).slug as string;
+    await admin().db.doc(`feste/${festaId}`).update({ stato: "archiviata" });
+    const archiviata = await chiama(anna, "save_verbale", { festa: slug, titolo: "Dopo", giorno: "2026-12-17", testo: "x" });
+    expect(archiviata.errore).toMatch(/^NON_PERMESSO.*archiviata/);
+    expect(await vb()).toHaveLength(0);
+    const sup = await chiama(sa, "save_verbale", { festa: slug, titolo: "Dopo, superadmin", giorno: "2026-12-17", testo: "x" });
+    expect(sup.ok, sup.errore).toBe(true);
+    expect((await chiama(anna, "list_verbali", { festa: slug })).dati.totale).toBe(1); // la lettura resta
+  });
+
+  it("list_verbali: cerca trova una decisione senza accenti, filtra per commissione, non mostra i verbali eliminati", async () => {
+    const a = await chiama(anna, "save_verbale", { titolo: "Intrattenimento", giorno: "2026-12-17", commissione: "Allestimento", decisioni: ["Il concerto si ridimensiona"], puntiAperti: ["Perché i parcheggi?"] });
+    await chiama(anna, "save_verbale", { titolo: "Cucina", giorno: "2026-12-01", commissione: "Cucina", decisioni: ["Menu fisso"] });
+    const eliminato = await chiama(anna, "save_verbale", { titolo: "Vecchio concerto", giorno: "2026-11-01", decisioni: ["Concerto cancellato"] });
+    await admin().db.doc(`feste/${festaId}/verbali/${eliminato.dati.verbale.id}`).update({ eliminato: true });
+
+    const tutti = await chiama(carlo, "list_verbali");
+    expect(tutti.ok, tutti.errore).toBe(true);
+    expect(tutti.dati.totale).toBe(2);
+    expect(tutti.dati.verbali.map((v: any) => v.titolo)).toEqual(["Intrattenimento", "Cucina"]);
+    expect(tutti.dati.verbali[0]).toMatchObject({ id: a.dati.verbale.id, giorno: "2026-12-17", commissione: "Allestimento", decisioni: 1, puntiAperti: 1 });
+    expect(tutti.dati.decisioniRecenti.map((d: any) => d.testo)).toEqual(["Il concerto si ridimensiona", "Menu fisso"]);
+
+    const cerca = await chiama(carlo, "list_verbali", { cerca: "CONCERTO" });
+    expect(cerca.dati.verbali.map((v: any) => v.titolo)).toEqual(["Intrattenimento"]);
+    expect(cerca.dati.decisioniRecenti.map((d: any) => d.testo)).toEqual(["Il concerto si ridimensiona"]);
+    expect((await chiama(carlo, "list_verbali", { cerca: "perche" })).dati.totale).toBe(1);
+    expect((await chiama(carlo, "list_verbali", { commissione: "cucina" })).dati.verbali.map((v: any) => v.titolo)).toEqual(["Cucina"]);
+
+    const g = await chiama(carlo, "get_verbale", { verbaleId: eliminato.dati.verbale.id });
+    expect(g.ok).toBe(false);
+    expect(g.errore).toMatch(/^NON_TROVATO/);
+  });
+
+  it("le risposte non contengono telefoni né email", async () => {
+    await chiama(anna, "save_verbale", { titolo: "Privacy", giorno: "2026-12-17", presenti: ["carlo"], decisioni: ["x"], nuoveTasks: [{ titolo: "T", commissione: "Allestimento", responsabile: "dora" }] });
+    const l = await chiama(carlo, "list_verbali");
+    const g = await chiama(carlo, "get_verbale", { verbaleId: l.dati.verbali[0].id });
+    const testo = JSON.stringify([l.dati, g.dati]).replace(/[A-Za-z0-9]{15,}/g, "ID");
+    expect(testo).not.toMatch(/\d{8,}/);
+    expect(testo).not.toContain("@");
+  });
+});

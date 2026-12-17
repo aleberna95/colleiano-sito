@@ -17,6 +17,7 @@ import {
   type SitoConfig,
   type Storico,
   type Task,
+  type Verbale,
 } from "./schemas";
 
 export type ConId<T> = T & { id: string };
@@ -125,4 +126,22 @@ export async function leggiAppuntamenti(db: Firestore, festaId: string): Promise
 export async function leggiAppuntamento(db: Firestore, festaId: string, id: string): Promise<ConId<Appuntamento> | null> {
   const s = await getDoc(doc(db, "feste", festaId, "appuntamenti", id));
   return s.exists() ? { id: s.id, ...(s.data() as Appuntamento) } : null;
+}
+
+/** Verbali non eliminati, dal più recente (pochi: si filtrano in memoria; `eliminato` si filtra qui, niente indice composto). */
+export async function leggiVerbali(db: Firestore, festaId: string): Promise<ConId<Verbale>[]> {
+  const v = await lista<Verbale>(collection(db, "feste", festaId, "verbali"));
+  return v.filter((x) => !x.eliminato).sort((a, b) => millis(b.giorno) - millis(a.giorno) || a.titolo.localeCompare(b.titolo));
+}
+
+/** Un verbale; `null` se non esiste o è eliminato. */
+export async function leggiVerbale(db: Firestore, festaId: string, id: string): Promise<ConId<Verbale> | null> {
+  const s = await getDoc(doc(db, "feste", festaId, "verbali", id));
+  return s.exists() && (s.data() as Verbale).eliminato !== true ? { id: s.id, ...(s.data() as Verbale) } : null;
+}
+
+/** Task non eliminati collegati a un verbale. */
+export async function leggiTasksDelVerbale(db: Firestore, festaId: string, verbaleId: string): Promise<ConId<Task>[]> {
+  const t = await lista<Task>(query(collection(db, "feste", festaId, "tasks"), where("verbaleId", "==", verbaleId)));
+  return t.filter((x) => !x.eliminato);
 }

@@ -24,7 +24,7 @@ const festaParam = z.string().optional().describe("Festival slug or id. Optional
 const MAX_TASK = 100;
 
 /** Riga breve di un task, con il link alla pagina. */
-function riga(c: Contesto, t: ConId<Task>) {
+export function riga(c: Contesto, t: ConId<Task>) {
   const giorni = t.scadenza ? giorniAlla(t.scadenza) : undefined;
   return {
     id: t.id,
@@ -101,7 +101,7 @@ export const getTask = defineTool({
   },
 });
 
-const nuovoTask = z.object({
+export const nuovoTask = z.object({
   titolo: z.string().trim().min(1).max(200),
   commissione: z.string().min(1).describe("Committee id or name."),
   responsabile: z.string().optional().describe("Person id (uid) or name. Omit to leave unassigned, where allowed."),
@@ -109,11 +109,67 @@ const nuovoTask = z.object({
   urgente: z.boolean().optional(),
   descrizione: z.string().trim().max(2000).optional(),
 });
+export type NuovoTaskInput = z.infer<typeof nuovoTask>;
 
-type Esito = { titolo: string } & (
+export type EsitoTask = { titolo: string } & (
   | { esito: "creato"; id: string; tipo: "task" | "richiesta"; link: string; whatsapp: Whatsapp[] }
   | { esito: "errore"; errore: string }
 );
+
+/**
+ * Crea un solo task con tutti i controlli di `create_tasks` (permessi, richieste, assegnabili) e le proposte WhatsApp.
+ * Lo usano `create_tasks` e `save_verbale` (con `verbaleId`): la logica sta qui, una volta sola.
+ * Gli errori previsti (`ToolError`, permission-denied) diventano un esito "errore" per quella voce.
+ */
+export async function creaUnTask(c: Contesto, sessione: Contesto["sessione"], t: NuovoTaskInput, opz: { verbaleId?: string } = {}): Promise<EsitoTask> {
+  try {
+    const comm = c.commissione(t.commissione);
+    const tipo = creazioneTask(c.io, c.festa, comm.id);
+    if (!tipo) throw nonPermesso(`non puoi creare task nella commissione ${comm.nome}.`);
+    const scadenza = t.scadenza ? giornoValido(t.scadenza) : undefined;
+    let responsabileUid: string | null = null;
+    if (tipo === "task") {
+      const ass = assegnabili(c.io, c.membri, comm.id);
+      if (t.responsabile) {
+        const p = c.persona(t.responsabile);
+        if (!ass.persone.some((m) => m.uid === p.uid)) {
+          throw nonPermesso(`non puoi assegnare task a ${p.nomeVisualizzato} nella commissione ${comm.nome}.`);
+        }
+        responsabileUid = p.uid;
+      } else if (!ass.daAssegnare) {
+        throw new ToolError(`RESPONSABILE_RICHIESTO: nella commissione ${comm.nome} il task va assegnato a qualcuno.`);
+      }
+    }
+    const id = await creaTask(sessione.db, c.festa.id, sessione.uid, {
+      titolo: t.titolo,
+      commissioneId: comm.id,
+      responsabileUid,
+      priorita: t.urgente ? "urgente" : "normale",
+      descrizione: t.descrizione || undefined,
+      scadenza,
+      richiesta: tipo === "richiesta",
+      verbaleId: opz.verbaleId,
+    });
+    const link = linkTask(c, id);
+    const quando = scadenza ? formatGiorno(scadenza) : undefined;
+    const whatsapp: Whatsapp[] =
+      tipo === "richiesta"
+        ? destinatariRichiesta(c.membri, comm.id)
+            .filter((m) => m.uid !== sessione.uid)
+            .map((m) => proposta(m, testi.richiestaInviata({ nome: m.nomeVisualizzato, commissione: comm.nome, titolo: t.titolo, link })))
+        : (() => {
+            const r = c.membri.find((m) => m.uid === responsabileUid);
+            return r && r.uid !== sessione.uid ? [proposta(r, testi.taskAssegnato({ nome: r.nomeVisualizzato, titolo: t.titolo, scadenza: quando, link }))] : [];
+          })();
+    return { titolo: t.titolo, esito: "creato", id, tipo, link, whatsapp };
+  } catch (err) {
+    if (err instanceof ToolError) return { titolo: t.titolo, esito: "errore", errore: err.message };
+    if (/permission-denied/.test(String((err as { code?: unknown })?.code))) {
+      return { titolo: t.titolo, esito: "errore", errore: "NON_PERMESSO: il tuo ruolo nella festa non permette questa azione." };
+    }
+    throw err;
+  }
+}
 
 export const createTasks = defineTool({
   name: "create_tasks",
@@ -126,54 +182,8 @@ export const createTasks = defineTool({
   write: true,
   async run({ festa, tasks }, { sessione }) {
     const c = await risolviFesta(sessione, festa);
-    const esiti: Esito[] = [];
-    for (const t of tasks) {
-      try {
-        const comm = c.commissione(t.commissione);
-        const tipo = creazioneTask(c.io, c.festa, comm.id);
-        if (!tipo) throw nonPermesso(`non puoi creare task nella commissione ${comm.nome}.`);
-        const scadenza = t.scadenza ? giornoValido(t.scadenza) : undefined;
-        let responsabileUid: string | null = null;
-        if (tipo === "task") {
-          const ass = assegnabili(c.io, c.membri, comm.id);
-          if (t.responsabile) {
-            const p = c.persona(t.responsabile);
-            if (!ass.persone.some((m) => m.uid === p.uid)) {
-              throw nonPermesso(`non puoi assegnare task a ${p.nomeVisualizzato} nella commissione ${comm.nome}.`);
-            }
-            responsabileUid = p.uid;
-          } else if (!ass.daAssegnare) {
-            throw new ToolError(`RESPONSABILE_RICHIESTO: nella commissione ${comm.nome} il task va assegnato a qualcuno.`);
-          }
-        }
-        const id = await creaTask(sessione.db, c.festa.id, sessione.uid, {
-          titolo: t.titolo,
-          commissioneId: comm.id,
-          responsabileUid,
-          priorita: t.urgente ? "urgente" : "normale",
-          descrizione: t.descrizione || undefined,
-          scadenza,
-          richiesta: tipo === "richiesta",
-        });
-        const link = linkTask(c, id);
-        const quando = scadenza ? formatGiorno(scadenza) : undefined;
-        const whatsapp: Whatsapp[] =
-          tipo === "richiesta"
-            ? destinatariRichiesta(c.membri, comm.id)
-                .filter((m) => m.uid !== sessione.uid)
-                .map((m) => proposta(m, testi.richiestaInviata({ nome: m.nomeVisualizzato, commissione: comm.nome, titolo: t.titolo, link })))
-            : (() => {
-                const r = c.membri.find((m) => m.uid === responsabileUid);
-                return r && r.uid !== sessione.uid ? [proposta(r, testi.taskAssegnato({ nome: r.nomeVisualizzato, titolo: t.titolo, scadenza: quando, link }))] : [];
-              })();
-        esiti.push({ titolo: t.titolo, esito: "creato", id, tipo, link, whatsapp });
-      } catch (err) {
-        if (err instanceof ToolError) esiti.push({ titolo: t.titolo, esito: "errore", errore: err.message });
-        else if (/permission-denied/.test(String((err as { code?: unknown })?.code))) {
-          esiti.push({ titolo: t.titolo, esito: "errore", errore: "NON_PERMESSO: il tuo ruolo nella festa non permette questa azione." });
-        } else throw err;
-      }
-    }
+    const esiti: EsitoTask[] = [];
+    for (const t of tasks) esiti.push(await creaUnTask(c, sessione, t));
     return { creati: esiti.filter((e) => e.esito === "creato").length, errori: esiti.filter((e) => e.esito === "errore").length, esiti };
   },
 });

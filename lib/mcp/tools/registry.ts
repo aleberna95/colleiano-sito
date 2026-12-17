@@ -5,9 +5,10 @@ import { feste } from "./feste";
 import { sito } from "./sito";
 import { spese } from "./spese";
 import { tasks } from "./tasks";
+import { verbali } from "./verbali";
 
 /** Tutti i tool del server MCP. Nessun tool di cancellazione. */
-export const ALL_TOOLS: AssistantTool[] = [...feste, ...tasks, ...spese, ...sito, ...agenda];
+export const ALL_TOOLS: AssistantTool[] = [...feste, ...tasks, ...spese, ...sito, ...agenda, ...verbali];
 
 /** I tool che vede chi ha questo profilo. */
 export function toolsPerProfilo(profilo: ProfiloClaude): AssistantTool[] {

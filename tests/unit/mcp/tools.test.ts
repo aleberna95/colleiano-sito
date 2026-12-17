@@ -89,3 +89,44 @@ describe("tool dell'agenda", () => {
     await non("list_appuntamenti", { includiScadenze: "sì" });
   });
 });
+
+describe("tool dei verbali", () => {
+  const sessione = {} as never;
+  const tool = (nome: string) => ALL_TOOLS.find((t) => t.definition.name === nome)!;
+
+  it("sono registrati con descrizione in inglese e schema; solo save_verbale scrive", () => {
+    for (const nome of ["list_verbali", "get_verbale", "save_verbale"]) {
+      expect(tool(nome), nome).toBeDefined();
+      expect(tool(nome).definition.description.length).toBeGreaterThan(40);
+      expect(tool(nome).definition.description).toMatch(/minutes|verbal/i);
+      expect(tool(nome).definition.inputSchema.type).toBe("object");
+    }
+    expect(tool("list_verbali").write).toBeFalsy();
+    expect(tool("get_verbale").write).toBeFalsy();
+    expect(tool("save_verbale").write).toBe(true);
+  });
+
+  it("input non valido: ok false, senza toccare Firestore", async () => {
+    const non = async (nome: string, input: Record<string, unknown>) => {
+      const r = await tool(nome).handler(input, { sessione });
+      expect(r.ok, `${nome} ${JSON.stringify(input)}`).toBe(false);
+      expect(r).toMatchObject({ error: expect.stringMatching(/^Invalid input/) });
+    };
+    await non("get_verbale", {});
+    await non("save_verbale", { titolo: "x", giorno: "17/12/2026" });
+    await non("save_verbale", { titolo: "", giorno: "2026-12-17" });
+    await non("save_verbale", { titolo: "x".repeat(121), giorno: "2026-12-17" });
+    await non("save_verbale", { titolo: "x", giorno: "2026-12-17", testo: "x".repeat(20001) });
+    await non("save_verbale", { titolo: "x", giorno: "2026-12-17", decisioni: Array.from({ length: 51 }, () => "d") });
+    await non("save_verbale", { titolo: "x", giorno: "2026-12-17", decisioni: ["x".repeat(501)] });
+    await non("save_verbale", { titolo: "x", giorno: "2026-12-17", nuoveTasks: Array.from({ length: 21 }, () => ({ titolo: "t", commissione: "c" })) });
+    await non("save_verbale", { titolo: "x", giorno: "2026-12-17", collegaTasks: Array.from({ length: 31 }, (_, i) => `t${i}`) });
+    await non("save_verbale", { verbaleId: "v1", presenti: Array.from({ length: 41 }, (_, i) => `p${i}`) });
+  });
+
+  it("le istruzioni del server suggeriscono save_verbale per le minute incollate", async () => {
+    const { INSTRUCTIONS, istruzioniPer } = await import("@/lib/mcp/server");
+    expect(INSTRUCTIONS).toMatch(/prefer save_verbale over create_tasks/);
+    expect(istruzioniPer("task")).toMatch(/meeting minutes/);
+  });
+});
